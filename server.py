@@ -11,6 +11,9 @@ import service
 ROOT = Path(__file__).resolve().parent
 ASSETS = {"/": ("ui.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
+ASSETS["/runs"] = ("runs.html", "text/html")
+ASSETS["/approvals"] = ("approvals.html", "text/html")
+ASSETS["/pages.js"] = ("pages.js", "text/javascript")
 LIMIT = 8 * 1024 * 1024
 
 
