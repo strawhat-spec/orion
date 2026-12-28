@@ -10,39 +10,51 @@
 </head>
 <body>
 <main>
-<nav aria-label="Workspace">
-<b><i aria-hidden="true"></i>ORION</b><span>Workflow studio</span>
-<span id="count"></span></nav>
-<header>
-<svg aria-hidden="true" viewBox="0 0 300 170" fill="none" stroke="currentColor">
-<defs><linearGradient id="glow" x2="1" y2="1"><stop stop-color="white"/><stop offset=".45" stop-color="currentColor"/><stop offset="1" stop-color="#215ec3"/></linearGradient></defs>
-<ellipse cx="150" cy="85" rx="118" ry="41" transform="rotate(-32 150 85)"/><ellipse cx="150" cy="85" rx="118" ry="41" transform="rotate(0 150 85)"/><ellipse cx="150" cy="85" rx="118" ry="41" transform="rotate(32 150 85)"/><g fill="url(#glow)"><circle cx="150" cy="85" r="28"/><circle cx="50" cy="23" r="10"/><circle cx="254" cy="105" r="10"/><circle cx="94" cy="151" r="7"/></g></svg>
-<small>Plan · Review · Approve</small>
-<h1>Workflow review</h1>
-<p>Run a deterministic research workflow and approve a specific draft before export.</p>
+<nav>
+<b>
+<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+<ellipse cx="16" cy="16" rx="15" ry="6" transform="rotate(36 16 16)"/>
+<ellipse cx="16" cy="16" rx="15" ry="6" transform="rotate(-36 16 16)"/>
+<circle cx="16" cy="16" r="3"/>
+</svg>ORION</b>
+<a href="#graph">Pipeline</a>
+<a href="#runs">Runs</a>
+<a href="#results">Review</a>
+<span id="count"></span>
+</nav>
+<header id="graph">
+<div class="row">
+<h1>Workflow studio</h1>
+<small id="phase">Awaiting input</small></div>
+<div id="steps"></div>
+<p id="explain">Select a stage to inspect its role. Local agents rank notes by keyword overlap.</p>
 </header>
-<div class="bar"><strong>Local workspace</strong><div id="status" role="status">Ready</div></div>
+<div class="bar">
+<small>Local workspace</small>
+<div role="status" id="status">Ready</div></div>
 <div class="grid">
-<section>
-<h2>New workflow</h2>
-<label>Goal<input id=goal value="Summarize launch milestones">
+<aside>
+<h2>Run configuration</h2>
+<label>Goal<input id="goal" value="Summarize launch milestones">
 </label>
-<label>Source notes · one per line<textarea id=notes>The launch review is in May.
+<label>Sources · one per line<textarea id="notes">The launch review is in May.
 The research team is local.
 Launch milestones include evaluation and approval.</textarea>
 </label>
-<button id=run>Start workflow</button>
+<button id="run">▶ &nbsp; Start workflow</button>
 <h2>Run history</h2>
-<div id=runs>
-</div>
+<div id="runs"></div>
+</aside>
+<section>
+<h2>Decision desk</h2>
+<p>Review the cited lines before approving this revision for export.</p>
+<div id="results" class="empty" data-help="Start a run to generate a draft."></div>
 </section>
 <section>
-<h2>Review and trace</h2>
-<p>Local test agents use keyword overlap. Approval applies to the displayed revision only.</p>
-<div id="results" aria-live="polite"></div>
-</section>
-</div>
-<footer>ORION &nbsp; / &nbsp; Data stays on this computer</footer>
+<h2>Execution trace</h2>
+<div id="trace" class="empty" data-help="Agent messages appear here."></div>
+</section></div>
+<footer>ORION &nbsp; / &nbsp; Local data only</footer>
 </main>
 </body>
 </html>

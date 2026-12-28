@@ -79,9 +79,28 @@ async function show({run,trace}){
     $('goal').value=run.goal;
     row.append(button('Retry with edited notes',async()=>show(await api('retry',{id,revision,notes:$('notes').value}))));
   }
-  for(const e of trace) card('results',e.agent+' · '+e.created,e.message);
+  $('trace').replaceChildren();
+  $('phase').textContent='Run '+id+' / '+status;
+  for(const [i,e] of trace.entries()) card('trace',e.agent+' · '+e.created,e.message).style.animationDelay=(i*80)+'ms';
+  stages(trace);
   await refresh();
 }
 bind('run',async()=>show(await api('runs',{goal:$('goal').value,notes:$('notes').value})));
 
 refresh().catch(err => $('status').textContent = err.message);
+
+
+function stages(trace){
+  $('steps').replaceChildren();
+  const roles={Planner:'Define the task',Research:'Match sources',Analysis:'Rank passages',Verifier:'Check citations',Reporter:'Prepare draft',Human:'Approve or reject'};
+  Object.entries(roles).forEach(([name,description],i)=>{
+    const activity=trace.filter(x=>x.agent===name);
+    const b=el('button',(activity.length?'✓ ':'0'+(i+1)+'  ')+name);
+    if(activity.length)b.className='done';
+    b.style.animationDelay=i*100+'ms';
+    b.onclick=()=>$('explain').textContent=name+' / '+(activity.at(-1)?.message||description);
+    $('steps').append(b);
+  });
+  $('explain').textContent=trace.at(-1)?.message||'Select a stage to inspect its role. Local agents rank notes by keyword overlap.';
+}
+stages([]);
