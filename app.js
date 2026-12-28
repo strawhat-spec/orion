@@ -1,0 +1,87 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, text = '') => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  return item;
+};
+async function api(route = 'state', data) {
+  const res = await fetch('/api/' + route, data === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data)
+  });
+  const result = await res.json();
+  if (!res.ok) throw Error(result.error || 'Unable to process request');
+  return result;
+}
+function bind(control, action) {
+  if (typeof control === 'string') control = $(control);
+  control.onclick = async () => {
+    control.disabled = true;
+    $('status').textContent = 'Working…';
+    try {
+      const message = await action();
+      $('status').textContent = typeof message === 'string' ? message : 'Updated';
+    } catch (err) {
+      $('status').textContent = err.message;
+    } finally {
+      control.disabled = false;
+    }
+  };
+}
+function button(text, action) {
+  const b = el('button', text);
+  b.className = 'minor';
+  bind(b, action);
+  return b;
+}
+function card(id, heading, text) {
+  const item = el('article');
+  item.append(el('h3', heading), el('p', text));
+  $(id).append(item);
+  return item;
+}
+function bytes(file) {
+  if (file.size > 5242880) throw Error('Choose a file up to 5 MiB');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(Error('File read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+function save(name, content, type = 'text/plain') {
+  const link = el('a');
+  link.href = URL.createObjectURL(new Blob([content], {type}));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+async function refresh(){
+  const list=await api();
+  $('count').textContent=list.length+' recent runs';
+  $('runs').replaceChildren();
+  for (const r of list) $('runs').append(button('#'+r.id+' '+r.status+' · '+r.goal,async()=>show(await api('trace',{id:r.id}))));
+}
+async function show({run,trace}){
+  const {id,revision,status}=run;
+  $('results').replaceChildren();
+  const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
+  if(status==='Pending') for(const decision of ['Approved','Rejected']){
+    row.append(button(decision,async()=>show(await api('decision',{id,revision,decision}))));
+  }
+  if(status==='Approved') row.append(button('Export report',async()=>{
+    const data=await api('export',{id,revision});
+    save('run-'+id+'.txt',data.text);
+    await show(await api('trace',{id}));
+  }));
+  if(['Rejected','Failed'].includes(status)){
+    $('notes').value=run.notes;
+    $('goal').value=run.goal;
+    row.append(button('Retry with edited notes',async()=>show(await api('retry',{id,revision,notes:$('notes').value}))));
+  }
+  for(const e of trace) card('results',e.agent+' · '+e.created,e.message);
+  await refresh();
+}
+bind('run',async()=>show(await api('runs',{goal:$('goal').value,notes:$('notes').value})));
+
+refresh().catch(err => $('status').textContent = err.message);
