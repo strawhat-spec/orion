@@ -1,0 +1,24 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ORION | AI orchestration</title><style>*{box-sizing:border-box}body{background:#f5efff;color:#211530;font:17px/1.55 system-ui;margin:0}main{max-width:780px;margin:auto;padding:5vw}h1{margin:5px 0;font-size:40px}button,input,textarea{font:inherit;border-radius:14px;border:1px solid #d7c8ed;padding:10px 14px;max-width:100%;margin:6px 3px}input:not([type=checkbox]),textarea,output{display:block;width:100%;margin:10px 0}textarea{height:155px;font:15px/1.5 monospace}button{background:#5929bb;color:white;cursor:pointer}button:disabled{opacity:.5}output{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:20px;border-radius:15px}canvas{width:49%;border-radius:12px}small{color:#6324bc;font-weight:bold}</style><main><small>LOCAL DEMO / AI ORCHESTRATION</small><h1>ORION</h1><p>Simulate a multi-agent workflow using deterministic steps. Review the draft before approving. No LLM, external calls or real publishing.</p><textarea id=notes aria-label="Notes">Test the navigation
+Check project links
+Test the navigation</textarea><button id=go>Prepare draft</button><button id=yes>Approve</button><button id=no>Reject</button><output id=out aria-live=polite>Ready. Data resets on reload.</output></main>
+<script>
+const by=id=>document.getElementById(id),report=s=>by('out').textContent=s
+function plan(raw){
+ let notes=raw.trim().split('\n').map(l=>l.trim()).filter(Boolean)
+ if(!notes.length)throw Error('Enter a note.')
+ let facts=[...new Set(notes)]
+ return {raw,draft:facts.map((s,i)=>'['+(i+1)+'] '+s).join('\n'),trace:'Planner → '+notes.length+' notes\nResearch → '+facts.length+' distinct notes\nVerifier → exact input matches only\nReporter → waiting for review'}
+}
+function decide(run,raw,accept){
+ if(!run||run.closed||raw!==run.raw)throw Error('Prepare a new draft first.')
+ run.closed=true;return accept?'Approved locally\n'+run.draft:'Rejected • no release'
+}
+function init(){
+ let run
+ by('notes').oninput=()=>{run=null;report('Input changed. Prepare again.')}
+ by('go').onclick=()=>{try{run=plan(by('notes').value);report(run.trace+'\n\n'+run.draft)}catch(e){report(e.message)}}
+ for(let id of ['yes','no'])by(id).onclick=()=>{try{report(decide(run,by('notes').value,id==='yes'))}catch(e){report(e.message)}}
+}
+
+init()
+</script></html>
