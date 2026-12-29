@@ -70,7 +70,13 @@ async function start(){
   const state=await api();
 
   function render(){
-    const items=state.filter(r=>route==='approvals'?r.status==='Pending':r.goal.toLowerCase().includes($('find').value.toLowerCase()));
+    const query=($('find')?.value||'').trim().toLowerCase();
+    const items=state.filter(r=>{
+      if(route==='approvals')return r.status==='Pending';
+      if(/^#\d+$/.test(query))return '#'+r.id===query;
+      return [r.goal,r.status,'Revision '+r.revision].join(' ').toLowerCase().includes(query);
+    });
+    feedback(items.length?'':route==='approvals'?'No runs awaiting approval.':state.length?'No matching runs. Try a goal, status or #ID.':'Create a workflow to see your first run.');
     $('count').textContent=items.length+' runs';
     renderList(items,r=>{
       const a=card('list',r.goal,'#'+r.id+' · '+r.status+' · Revision '+r.revision);
@@ -96,3 +102,4 @@ async function start(){
 
 }
 start().catch(e=>feedback(e.message));
+
