@@ -41,6 +41,9 @@ with sync_playwright() as pw:
  see('#list','Approved')
  click('button:text("Inspect run")')
  with p.expect_download():click('button:text("Export report")')
+ draft=p.evaluate('''async()=>{const notes=Array.from({length:5000},(_,i)=>'goal '+i).concat('goal final').join(String.fromCharCode(10))
+ return (await api('runs',{goal:'goal final',notes})).run.draft}''')
+ assert draft.splitlines()==['[5001] goal final','[1] goal 0','[2] goal 1','[3] goal 2','[4] goal 3']
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():

@@ -7,6 +7,7 @@ async function api(route='state',data){
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
     const result=await processRequest(db,route,data)
+    if(['state', 'trace', 'export'].includes(route))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
@@ -35,20 +36,27 @@ function processRequest(db,route,data){
  if(route!=='trace'&&!first)requireInput(run.revision===data.revision,'Revision changed. Reload the run.')
  if(first||route==='retry'){
    requireInput(first||(['Failed','Rejected'].includes(run.status)&&run.revision<5),'Retry unavailable. Start a new run.')
-   requireInput(run.goal&&run.goal.length<=300&&data.notes.trim()&&data.notes.length<=16000,'Provide a goal (300 characters max) and notes (16000 max).')
+   requireInput(run.goal&&run.goal.length<=300&&data.notes.trim()&&data.notes.length<=64000,'Provide a goal (300 characters max) and notes (64000 max).')
    run.revision++;run.notes=data.notes
    const keywords=s=>new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])
    const goal=keywords(run.goal)
    log('Planner','Revision '+run.revision+' · '+run.goal)
    const unique=new Set(),lines=[]
-   run.notes.split('\n').forEach((line,i)=>{
-     const text=line.trim(),score=[...keywords(text)].filter(w=>goal.has(w)).length
-     if(score&&!unique.has(text)){unique.add(text);lines.push({text,score,index:i+1})}
-   })
-   log('Research',lines.length+' distinct matching lines')
-   const chosen=lines.sort((a,b)=>b.score-a.score).slice(0,5)
-   log('Analysis','Selected '+chosen.length+' by word overlap')
    const source=run.notes.split('\n')
+   let matches=0
+   source.forEach((line,i)=>{
+     const text=line.trim(),score=[...keywords(text)].filter(w=>goal.has(w)).length
+     if(score&&!unique.has(text)){
+       unique.add(text);matches++
+       const pos=lines.findIndex(x=>score>x.score)
+       if(pos>=0)lines.splice(pos,0,{text,score,index:i+1})
+       else if(lines.length<5)lines.push({text,score,index:i+1})
+       if(lines.length>5)lines.pop()
+     }
+   })
+   log('Research',matches+' distinct matching lines')
+   const chosen=lines
+   log('Analysis','Selected '+chosen.length+' by word overlap')
    requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
    log('Verifier','Checked references against the saved notes')
    run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')
