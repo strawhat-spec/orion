@@ -1,0 +1,66 @@
+'use strict'
+const storageKey='orion.workspace.v1'
+function requireInput(ok,message){if(!ok)throw Error(message)}
+function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
+async function api(route='state',data){
+  const execute=async()=>{
+    const raw=localStorage.getItem(storageKey)
+    const db=raw?JSON.parse(raw):{runs:[]}
+    const result=await processRequest(db,route,data)
+    const updated=JSON.stringify(db)
+    if(updated!==raw){
+      requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
+      localStorage.setItem(storageKey,updated)
+    }
+    return result
+  }
+  requireInput(navigator.locks,'Please use a browser with Web Locks over HTTPS.')
+  return navigator.locks.request(storageKey,execute)
+}
+document.getElementById('eraseLocal').onclick=async()=>{
+  if(confirm('Permanently clear this app’s saved data in this browser?')){
+    await navigator.locks.request(storageKey,()=>localStorage.removeItem(storageKey))
+    location.assign('/')
+  }
+}
+addEventListener('storage',event=>{
+  if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
+})
+function processRequest(db,route,data){
+ if(route==='state')return db.runs.map(({id,revision,goal,status})=>({id,revision,goal,status}))
+ const first=route==='runs'
+ const run=first?{id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
+ requireInput(run,'Run no longer exists.')
+ const log=(agent,message)=>run.trace.push({agent,message,created:localTime()})
+ if(route!=='trace'&&!first)requireInput(run.revision===data.revision,'Revision changed. Reload the run.')
+ if(first||route==='retry'){
+   requireInput(first||(['Failed','Rejected'].includes(run.status)&&run.revision<5),'Retry unavailable. Start a new run.')
+   requireInput(run.goal&&run.goal.length<=300&&data.notes.trim()&&data.notes.length<=16000,'Provide a goal (300 characters max) and notes (16000 max).')
+   run.revision++;run.notes=data.notes
+   const keywords=s=>new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])
+   const goal=keywords(run.goal)
+   log('Planner','Revision '+run.revision+' · '+run.goal)
+   const unique=new Set(),lines=[]
+   run.notes.split('\n').forEach((line,i)=>{
+     const text=line.trim(),score=[...keywords(text)].filter(w=>goal.has(w)).length
+     if(score&&!unique.has(text)){unique.add(text);lines.push({text,score,index:i+1})}
+   })
+   log('Research',lines.length+' distinct matching lines')
+   const chosen=lines.sort((a,b)=>b.score-a.score).slice(0,5)
+   log('Analysis','Selected '+chosen.length+' by word overlap')
+   const source=run.notes.split('\n')
+   requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
+   log('Verifier','Checked references against the saved notes')
+   run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')
+   run.status=chosen.length?'Pending':'Failed'
+   log('Reporter',run.draft?'Ready for review':'No matches. Include terms from the goal.')
+   if(first)db.runs.unshift(run)
+ }else if(route==='decision'){
+   requireInput(run.status==='Pending'&&['Approved','Rejected'].includes(data.decision),'Run is no longer pending.')
+   run.status=data.decision;log('Human',run.status)
+ }else if(route==='export'){
+   requireInput(run.status==='Approved','Approve the current draft first.')
+   return {text:run.goal+'\nRevision '+run.revision+'\n'+run.draft+'\n\nSources\n'+run.notes}
+ }
+ return {run,trace:run.trace}
+}
