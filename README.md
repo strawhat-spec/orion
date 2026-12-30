@@ -54,3 +54,7 @@ The earlier standalone prototype remains in index.html with node test.mjs for it
 The Python server is the entry point for the local product. The legacy index.html is a separate browser example. Do not expose the loopback development server to public traffic. A public release requires user isolation, resource quotas, persistent storage, backups and monitoring.
 
 Run `python -m unittest -v` and `node --check pages.js` before review.
+
+## Browser unfinished-work recovery
+
+Unsubmitted goal and notes recover after reload. Reopen a rejected or failed run to recover edited retry notes for its exact revision. Starting or retrying successfully clears the matching draft; Discard draft resets the current form. Drafts are unencrypted, local to the browser profile and not synced. Simultaneous edits to the same draft in multiple tabs may replace each other. Clear local data removes drafts as well as submitted records. Use only non-sensitive sample data.
