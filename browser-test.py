@@ -48,6 +48,8 @@ with sync_playwright() as pw:
  p.fill('#find','#1')
  see('#list','Pending')
  click('button:text("Inspect run")')
+ see('#list','Goal coverage')
+ see('#list','Source line ')
  click('#list details summary')
  p.select_option('select[aria-label="Trace agent"]','Planner')
  p.fill('input[aria-label="Search trace messages"]','missing-event-xyz')
@@ -86,6 +88,7 @@ with sync_playwright() as pw:
  assert p.input_value('#find')=='#1' and p.input_value('#stageFilter')=='Approved'
  assert p.locator('button:focus').inner_text()=='Inspect run'
  click('button:text("Inspect run")')
+ see('#list','Goal coverage')
  with p.expect_download():click('button:text("Export report")')
  draft=p.evaluate('''async()=>{const notes=Array.from({length:5000},(_,i)=>'goal '+i).concat('goal final').join(String.fromCharCode(10))
  return (await api('runs',{goal:'goal final',notes})).run.draft}''')
