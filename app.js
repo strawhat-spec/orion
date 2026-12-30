@@ -73,6 +73,9 @@ async function show({run,trace}){
     for(const item of run.ranking){
       why.append(el('p','Line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
     }
+    if(Array.isArray(run.missingTerms))why.append(el('p',run.missingTerms.length?
+      'Goal words absent from selected lines: '+run.missingTerms.join(', '):
+      'All goal words appear in the selected lines.'))
     row.append(why)
   }
   if(status==='Pending') for(const decision of ['Approved','Rejected']){
