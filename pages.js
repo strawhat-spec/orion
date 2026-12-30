@@ -97,18 +97,29 @@ async function start(){
         filter.setAttribute('aria-label','Trace agent')
         option(filter,'All agents','')
         for(const agent of new Set(trace.map(t=>t.agent)))option(filter,agent,agent)
-        const matching=()=>trace.filter(t=>!filter.value||t.agent===filter.value)
-        function showTrace(){
-          events.replaceChildren(...matching().map(t=>el('p',t.agent+' · '+t.message)))
+        const query=el('input'),count=el('p')
+        query.type='search'
+        query.placeholder='Search trace messages'
+        query.setAttribute('aria-label','Search trace messages')
+        count.setAttribute('role','status')
+        const matching=()=>{
+          const term=query.value.trim().toLowerCase()
+          return trace.filter(t=>(!filter.value||t.agent===filter.value)&&t.message.toLowerCase().includes(term))
         }
-        filter.onchange=showTrace
-        showTrace()
-        log.append(filter,events)
-        log.append(button('Download trace JSON',async()=>{
+        function showTrace(){
+          const matches=matching()
+          download.disabled=!matches.length
+          count.textContent=matches.length+' of '+trace.length+' events'
+          events.replaceChildren(...matches.map(t=>el('p',t.agent+' · '+t.message)))
+        }
+        filter.onchange=query.oninput=showTrace
+        const download=button('Download trace JSON',async()=>{
           const events=matching().map(({agent,message,created})=>({agent,message,created}))
           const data={id:r.id,revision:run.revision,status:run.status,agent:filter.value||null,events}
           save('trace-'+r.id+'-r'+run.revision+'.json',JSON.stringify(data,null,2),'application/json')
-        }))
+        })
+        showTrace()
+        log.append(filter,query,count,events,download)
         a.append(log);
         const ref={id:r.id,revision:run.revision};
         if(run.status==='Pending')for(const decision of ['Approved','Rejected']){

@@ -37,11 +37,15 @@ with sync_playwright() as pw:
  click('button:text("Inspect run")')
  click('#list details summary')
  p.select_option('select[aria-label="Trace agent"]','Planner')
+ p.fill('input[aria-label="Search trace messages"]','missing-event-xyz')
+ assert p.is_disabled('button:text("Download trace JSON")')
+ p.fill('input[aria-label="Search trace messages"]','REVISION 2')
  with p.expect_download() as trace: click('button:text("Download trace JSON")')
  import json
  data=json.loads(trace.value.path().read_text())
  assert data['revision']==2 and data['status']=='Pending' and data['events']
  assert data['agent']=='Planner' and all(e['agent']=='Planner' for e in data['events'])
+ assert all('Revision 2' in e['message'] for e in data['events'])
  assert 'draft' not in data and 'notes' not in data
  assert all(set(e)=={'agent','message','created'} for e in data['events'])
  click('button:text("Approve")')
