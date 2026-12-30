@@ -117,11 +117,26 @@ async function start(){
             if(!Number.isInteger(i)||i<0||i>=lines.length)continue
             const inspect=el('button','Inspect source line '+item.line)
             inspect.className='minor'
-            inspect.onclick=()=>{
-              context.replaceChildren(el('h3','Source context · line '+item.line))
-              for(let j=Math.max(0,i-1);j<=Math.min(i+1,lines.length-1);j++){
+            inspect.onclick=()=>read(i)
+            function read(at){
+              const back=el('button','Previous source line'),next=el('button','Next source line')
+              const reset=el('button','Return to match')
+              back.disabled=at===0
+              next.disabled=at===lines.length-1
+              reset.disabled=at===i
+              const move=(target,control)=>{
+                read(target)
+                const buttons=context.querySelectorAll('button')
+                ;(buttons[control].disabled?buttons[control===0?1:0]:buttons[control]).focus()
+              }
+              back.onclick=()=>move(at-1,0)
+              next.onclick=()=>move(at+1,1)
+              reset.onclick=()=>move(i,2)
+              context.replaceChildren(el('h3','Source context · line '+(at+1)+' of '+lines.length),
+                el('p','Ranked match · line '+item.line),back,next,reset)
+              for(let j=Math.max(0,at-1);j<=Math.min(at+1,lines.length-1);j++){
                 const row=el('p',(j+1)+' · ')
-                row.append(el(j===i?'mark':'span',lines[j]))
+                row.append(el(j===at?'mark':'span',lines[j]))
                 context.append(row)
               }
             }
