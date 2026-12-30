@@ -114,6 +114,13 @@ async function start(){
             coverage.append(el('p','Source line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
           }
           a.append(coverage)
+        }else if(run.goal&&run.draft){
+          // Historical runs lack rankings. Leave saved revisions untouched.
+          const words=text=>new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])
+          const draftWords=words(run.draft.replace(/^\[\d+\]\s*/gm,''))
+          const missing=[...words(run.goal)].filter(word=>!draftWords.has(word))
+          a.append(el('h3','Goal coverage'),el('p','Reconstructed from saved draft · '+
+            (missing.length?'Missing words: '+missing.join(', '):'All goal words appear in the draft.')))
         }
         const log=el('details');log.append(el('summary','Execution trace'));
         const filter=el('select'),events=el('div')

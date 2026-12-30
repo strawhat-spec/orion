@@ -90,6 +90,13 @@ with sync_playwright() as pw:
  click('button:text("Inspect run")')
  see('#list','Goal coverage')
  with p.expect_download():click('button:text("Export report")')
+ legacy=p.evaluate("""()=>{const db=JSON.parse(localStorage.getItem(storageKey))
+ const r=db.runs[0];delete r.missingTerms;delete r.ranking;r.goal='Launch 1 budget';r.draft='[1] Launch'
+ localStorage.setItem(storageKey,JSON.stringify(db));return JSON.stringify(db)}""")
+ p.goto(url+'/runs')
+ click('button:text("Inspect run")')
+ see('#list','Reconstructed from saved draft · Missing words: 1, budget')
+ assert p.evaluate('localStorage.getItem(storageKey)')==legacy
  draft=p.evaluate('''async()=>{const notes=Array.from({length:5000},(_,i)=>'goal '+i).concat('goal final').join(String.fromCharCode(10))
  return (await api('runs',{goal:'goal final',notes})).run.draft}''')
  assert draft.splitlines()==['[5001] goal final','[1] goal 0','[2] goal 1','[3] goal 2','[4] goal 3']
