@@ -51,6 +51,11 @@ with sync_playwright() as pw:
  see('#list','Goal coverage')
  see('#list','Source line ')
  click('#list details summary')
+ step=p.get_by_role('group',name='Workflow steps').get_by_role('button',name='Research')
+ step.click()
+ assert p.get_by_label('Trace agent').input_value()=='Research'
+ step.click()
+ assert not p.get_by_label('Trace agent').input_value()
  p.select_option('select[aria-label="Trace agent"]','Planner')
  p.fill('input[aria-label="Search trace messages"]','missing-event-xyz')
  assert p.is_disabled('button:text("Download trace JSON")')

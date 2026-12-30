@@ -143,6 +143,30 @@ async function start(){
         })
         for(const key of new Set(revisions))if(key)option(revisionSelect,'Revision '+key,key)
         revisionSelect.hidden=revisionSelect.options.length<2
+        const flow=el('div')
+        flow.className='rail'
+        flow.setAttribute('role','group')
+        flow.setAttribute('aria-label','Workflow steps')
+        function drawFlow(){
+          flow.replaceChildren()
+          const stages=new Map()
+          trace.forEach((event,i)=>{
+            if(revisionSelect.value&&revisions[i]!==revisionSelect.value)return
+            stages.set(event.agent,(stages.get(event.agent)||0)+1)
+          })
+          for(const [agent,total] of stages){
+            const node=el('button',agent+' · '+total)
+            node.className='minor'
+            node.setAttribute('aria-pressed',String(filter.value===agent))
+            node.onclick=()=>{
+              filter.value=filter.value===agent?'':agent
+              for(const item of flow.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===node&&!!filter.value))
+              showTrace()
+            }
+            if(flow.childElementCount)flow.append(el('span','→'))
+            flow.append(node)
+          }
+        }
         const matching=()=>{
           const term=query.value.trim().toLowerCase()
           return trace.filter((t,i)=>(!revisionSelect.value||revisions[i]===revisionSelect.value)&&(!filter.value||t.agent===filter.value)&&t.message.toLowerCase().includes(term))
@@ -156,14 +180,16 @@ async function start(){
           count.textContent=[matches.length+' of '+trace.length+' events',...summary].join(' · ')
           events.replaceChildren(...matches.map(t=>el('p',t.agent+' · '+t.message)))
         }
-        revisionSelect.onchange=filter.onchange=query.oninput=showTrace
+        revisionSelect.onchange=filter.onchange=()=>{drawFlow();showTrace()}
+        query.oninput=showTrace
+        drawFlow()
         const download=button('Download trace JSON',async()=>{
           const events=matching().map(({agent,message,created})=>({agent,message,created}))
           const data={id:r.id,revision:run.revision,status:run.status,agent:filter.value||null,traceRevision:Number(revisionSelect.value)||null,events}
           save('trace-'+r.id+'-r'+run.revision+'.json',JSON.stringify(data,null,2),'application/json')
         })
         showTrace()
-        log.append(revisionSelect,filter,query,count,events,download)
+        log.append(revisionSelect,flow,filter,query,count,events,download)
         a.append(log);
         const ref={id:r.id,revision:run.revision};
         if(run.status==='Pending')for(const decision of ['Approved','Rejected']){
