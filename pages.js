@@ -93,10 +93,20 @@ async function start(){
         a.querySelector('button').remove();
         a.append(el('h3','Draft'),el('p',run.draft||'No draft'),el('h3','Source notes'),el('p',run.notes));
         const log=el('details');log.append(el('summary','Execution trace'));
-        for(const t of trace)log.append(el('p',t.agent+' · '+t.message));
+        const filter=el('select'),events=el('div')
+        filter.setAttribute('aria-label','Trace agent')
+        option(filter,'All agents','')
+        for(const agent of new Set(trace.map(t=>t.agent)))option(filter,agent,agent)
+        const matching=()=>trace.filter(t=>!filter.value||t.agent===filter.value)
+        function showTrace(){
+          events.replaceChildren(...matching().map(t=>el('p',t.agent+' · '+t.message)))
+        }
+        filter.onchange=showTrace
+        showTrace()
+        log.append(filter,events)
         log.append(button('Download trace JSON',async()=>{
-          const events=trace.map(({agent,message,created})=>({agent,message,created}))
-          const data={id:r.id,revision:run.revision,status:run.status,events}
+          const events=matching().map(({agent,message,created})=>({agent,message,created}))
+          const data={id:r.id,revision:run.revision,status:run.status,agent:filter.value||null,events}
           save('trace-'+r.id+'-r'+run.revision+'.json',JSON.stringify(data,null,2),'application/json')
         }))
         a.append(log);
