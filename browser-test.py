@@ -50,6 +50,13 @@ with sync_playwright() as pw:
  click('button:text("Inspect run")')
  see('#list','Goal coverage')
  see('#list','Source line ')
+ buttons=p.locator('#list button:text("Inspect source line")')
+ assert buttons.count()>0
+ notes=p.locator('#list h3:text("Source notes") + p').first.text_content().split('\n')
+ for button in buttons.all():
+  number=int(button.inner_text().split()[-1])
+  button.click()
+  assert p.locator('#list mark').all_text_contents()==[notes[number-1]]
  click('#list details summary >> nth=0')
  click('summary:text("Compare revisions")')
  see('#list details details','R1 · Rejected')
