@@ -50,6 +50,8 @@ with sync_playwright() as pw:
  p.fill('input[aria-label="Search trace messages"]','missing-event-xyz')
  assert p.is_disabled('button:text("Download trace JSON")')
  p.fill('input[aria-label="Search trace messages"]','REVISION 2')
+ see('#list details [role=status]','Planner (1)')
+ assert 'Research (' not in p.inner_text('#list details [role=status]')
  with p.expect_download() as trace: click('button:text("Download trace JSON")')
  import json
  data=json.loads(trace.value.path().read_text())

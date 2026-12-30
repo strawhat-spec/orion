@@ -122,7 +122,10 @@ async function start(){
         function showTrace(){
           const matches=matching()
           download.disabled=!matches.length
-          count.textContent=matches.length+' of '+trace.length+' events'
+          const totals=new Map()
+          for(const {agent} of matches)totals.set(agent,(totals.get(agent)||0)+1)
+          const summary=Array.from(totals,([name,n])=>name+' ('+n+')')
+          count.textContent=[matches.length+' of '+trace.length+' events',...summary].join(' · ')
           events.replaceChildren(...matches.map(t=>el('p',t.agent+' · '+t.message)))
         }
         filter.onchange=query.oninput=showTrace
