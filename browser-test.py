@@ -30,6 +30,9 @@ with sync_playwright() as pw:
   p.locator(selector).filter(has_text=text).first.wait_for()
  click('#run')
  see('#phase','Pending')
+ click('#results summary')
+ see('#results','goal words')
+ assert p.locator('#results details p').count()>1
  click('#results button:text("Rejected")')
  click('button:text("Retry with edited notes")')
  see('#results','revision 2')
@@ -90,6 +93,7 @@ with sync_playwright() as pw:
  repeated=p.evaluate("""async()=>{
    const notes=' GOAL test '+('\\nGOAL test').repeat(4500)+'\\nTest end'
    const run=(await api('runs',{goal:'goal test',notes})).run
+   if(run.ranking[0].score!==2||run.ranking[1].line!==4502||run.ranking[1].score!==1)throw Error('ranking')
    return run.draft.split(String.fromCharCode(10))
  }""")
  assert repeated==['[1] GOAL test','[4502] Test end'],repeated
