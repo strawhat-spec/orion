@@ -143,6 +143,35 @@ async function start(){
         })
         for(const key of new Set(revisions))if(key)option(revisionSelect,'Revision '+key,key)
         revisionSelect.hidden=revisionSelect.options.length<2
+        const compare=el('details')
+        compare.append(el('summary','Compare revisions'))
+        const versions=[...new Set(revisions.filter(Boolean))]
+        if(versions.length>=2){
+          const left=el('select'),right=el('select'),changes=el('div')
+          left.setAttribute('aria-label','Baseline revision')
+          right.setAttribute('aria-label','Comparison revision')
+          for(const v of versions)for(const pick of [left,right])option(pick,'Revision '+v,v)
+          left.value=versions.at(-2);right.value=versions.at(-1)
+          function compareStages(){
+            changes.replaceChildren()
+            if(left.value===right.value){changes.textContent='Choose two different revisions.';return}
+            const byAgent=new Map()
+            trace.forEach((event,i)=>{
+              const side=revisions[i]===left.value?0:revisions[i]===right.value?1:-1
+              if(side<0)return
+              if(!byAgent.has(event.agent))byAgent.set(event.agent,[[],[]])
+              byAgent.get(event.agent)[side].push(event.message)
+            })
+            for(const [agent,[before,after]] of byAgent){
+              if(JSON.stringify(before)===JSON.stringify(after))continue
+              changes.append(el('h3',agent),el('p','R'+left.value+' · '+(before.join(' / ')||'No event')),
+                el('p','R'+right.value+' · '+(after.join(' / ')||'No event')))
+            }
+            if(!changes.childElementCount)changes.textContent='No changes in recorded messages.'
+          }
+          left.onchange=right.onchange=compareStages
+          compare.append(left,right,changes);compareStages();log.append(compare)
+        }
         const flow=el('div')
         flow.className='rail'
         flow.setAttribute('role','group')
