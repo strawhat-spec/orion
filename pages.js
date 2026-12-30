@@ -73,6 +73,7 @@ async function start(){
     const query=($('find')?.value||'').trim().toLowerCase();
     const items=state.filter(r=>{
       if(route==='approvals')return r.status==='Pending';
+      if($('stageFilter').value&&r.status!==$('stageFilter').value)return false
       if(/^#\d+$/.test(query))return '#'+r.id===query;
       return [r.goal,r.status,'Revision '+r.revision].join(' ').toLowerCase().includes(query);
     });
@@ -98,8 +99,10 @@ async function start(){
     });
   }
   if($('find'))$('find').oninput=render;
+  if($('stageFilter'))$('stageFilter').onchange=render;
   render();
 
 }
 start().catch(e=>feedback(e.message));
+
 

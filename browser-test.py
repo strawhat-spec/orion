@@ -39,6 +39,10 @@ with sync_playwright() as pw:
  p.goto(url+'/runs')
  p.fill('#find','#1')
  see('#list','Approved')
+ p.select_option('#stageFilter','Failed')
+ assert p.locator('#list article').count()==0
+ p.select_option('#stageFilter','Approved')
+ see('#list','Approved')
  click('button:text("Inspect run")')
  with p.expect_download():click('button:text("Export report")')
  draft=p.evaluate('''async()=>{const notes=Array.from({length:5000},(_,i)=>'goal '+i).concat('goal final').join(String.fromCharCode(10))
