@@ -63,6 +63,8 @@ function processRequest(db,route,data){
    log('Analysis','Selected '+chosen.length+' by word overlap')
    requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
    log('Verifier','Checked references against the saved notes')
+   const covered=new Set(chosen.flatMap(x=>[...keywords(x.text)].filter(w=>goal.has(w))))
+   run.missingTerms=[...goal].filter(w=>!covered.has(w))
    run.ranking=chosen.map(({index,score})=>({line:index,score,terms:goal.size}))
    run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')
    run.status=chosen.length?'Pending':'Failed'

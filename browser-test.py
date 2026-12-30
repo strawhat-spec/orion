@@ -96,6 +96,8 @@ with sync_playwright() as pw:
    if(run.ranking[0].score!==2||run.ranking[1].line!==4502||run.ranking[1].score!==1)throw Error('ranking')
    return run.draft.split(String.fromCharCode(10))
  }""")
+ missing=p.evaluate('''async()=> (await api('runs',{goal:'Test goal GOAL budget',notes:'TEST'})).run.missingTerms''')
+ assert missing==['goal','budget']
  assert repeated==['[1] GOAL test','[4502] Test end'],repeated
  for width in [360,1280]:
   p.set_viewport_size({'width':width,'height':820})
