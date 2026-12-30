@@ -35,6 +35,13 @@ with sync_playwright() as pw:
  see('#results','revision 2')
  p.goto(url+'/approvals')
  click('button:text("Inspect run")')
+ click('#list details summary')
+ with p.expect_download() as trace: click('button:text("Download trace JSON")')
+ import json
+ data=json.loads(trace.value.path().read_text())
+ assert data['revision']==2 and data['status']=='Pending' and data['events']
+ assert 'draft' not in data and 'notes' not in data
+ assert all(set(e)=={'agent','message','created'} for e in data['events'])
  click('button:text("Approve")')
  p.goto(url+'/runs')
  p.fill('#find','#1')

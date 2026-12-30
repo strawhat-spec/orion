@@ -87,6 +87,11 @@ async function start(){
         a.append(el('h3','Draft'),el('p',run.draft||'No draft'),el('h3','Source notes'),el('p',run.notes));
         const log=el('details');log.append(el('summary','Execution trace'));
         for(const t of trace)log.append(el('p',t.agent+' · '+t.message));
+        log.append(button('Download trace JSON',async()=>{
+          const events=trace.map(({agent,message,created})=>({agent,message,created}))
+          const data={id:r.id,revision:run.revision,status:run.status,events}
+          save('trace-'+r.id+'-r'+run.revision+'.json',JSON.stringify(data,null,2),'application/json')
+        }))
         a.append(log);
         const ref={id:r.id,revision:run.revision};
         if(run.status==='Pending')for(const decision of ['Approved','Rejected']){
