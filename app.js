@@ -66,6 +66,15 @@ async function show({run,trace}){
   const {id,revision,status}=run;
   $('results').replaceChildren();
   const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
+  if(run.ranking?.length){
+    const why=el('details')
+    why.append(el('summary','Why these lines?'))
+    why.append(el('p','Ranked by distinct goal words found in each line. Ties keep source order.'))
+    for(const item of run.ranking){
+      why.append(el('p','Line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
+    }
+    row.append(why)
+  }
   if(status==='Pending') for(const decision of ['Approved','Rejected']){
     row.append(button(decision,async()=>show(await api('decision',{id,revision,decision}))));
   }
