@@ -110,9 +110,25 @@ async function start(){
           coverage.append(el('h3','Goal coverage'),el('p',run.missingTerms.length?
             'Missing from selected lines: '+run.missingTerms.join(', '):
             'All goal words appear in selected lines.'))
+          const lines=run.notes.split('\n'),context=el('section')
+          context.setAttribute('aria-live','polite')
           for(const item of run.ranking||[]){
+            const i=item.line-1
+            if(!Number.isInteger(i)||i<0||i>=lines.length)continue
+            const inspect=el('button','Inspect source line '+item.line)
+            inspect.className='minor'
+            inspect.onclick=()=>{
+              context.replaceChildren(el('h3','Source context · line '+item.line))
+              for(let j=Math.max(0,i-1);j<=Math.min(i+1,lines.length-1);j++){
+                const row=el('p',(j+1)+' · ')
+                row.append(el(j===i?'mark':'span',lines[j]))
+                context.append(row)
+              }
+            }
+            coverage.append(inspect)
             coverage.append(el('p','Source line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
           }
+          coverage.append(context)
           a.append(coverage)
         }else if(run.goal&&run.draft){
           // Historical runs lack rankings. Leave saved revisions untouched.
