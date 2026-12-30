@@ -132,9 +132,20 @@ async function start(){
         query.placeholder='Search trace messages'
         query.setAttribute('aria-label','Search trace messages')
         count.setAttribute('role','status')
+        const revisionSelect=el('select')
+        revisionSelect.setAttribute('aria-label','Trace revision')
+        option(revisionSelect,'All revisions','')
+        let active=''
+        const revisions=trace.map(event=>{
+          const marker=event.agent==='Planner'&&/^Revision (\d+)\b/.exec(event.message)
+          if(marker)active=marker[1]
+          return active
+        })
+        for(const key of new Set(revisions))if(key)option(revisionSelect,'Revision '+key,key)
+        revisionSelect.hidden=revisionSelect.options.length<2
         const matching=()=>{
           const term=query.value.trim().toLowerCase()
-          return trace.filter(t=>(!filter.value||t.agent===filter.value)&&t.message.toLowerCase().includes(term))
+          return trace.filter((t,i)=>(!revisionSelect.value||revisions[i]===revisionSelect.value)&&(!filter.value||t.agent===filter.value)&&t.message.toLowerCase().includes(term))
         }
         function showTrace(){
           const matches=matching()
@@ -145,14 +156,14 @@ async function start(){
           count.textContent=[matches.length+' of '+trace.length+' events',...summary].join(' · ')
           events.replaceChildren(...matches.map(t=>el('p',t.agent+' · '+t.message)))
         }
-        filter.onchange=query.oninput=showTrace
+        revisionSelect.onchange=filter.onchange=query.oninput=showTrace
         const download=button('Download trace JSON',async()=>{
           const events=matching().map(({agent,message,created})=>({agent,message,created}))
-          const data={id:r.id,revision:run.revision,status:run.status,agent:filter.value||null,events}
+          const data={id:r.id,revision:run.revision,status:run.status,agent:filter.value||null,traceRevision:Number(revisionSelect.value)||null,events}
           save('trace-'+r.id+'-r'+run.revision+'.json',JSON.stringify(data,null,2),'application/json')
         })
         showTrace()
-        log.append(filter,query,count,events,download)
+        log.append(revisionSelect,filter,query,count,events,download)
         a.append(log);
         const ref={id:r.id,revision:run.revision};
         if(run.status==='Pending')for(const decision of ['Approved','Rejected']){
