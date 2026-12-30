@@ -88,9 +88,17 @@ async function start(){
     }
     renderList(items,r=>{
       const a=card('list',r.goal,'#'+r.id+' · '+r.status+' · Revision '+r.revision);
-      a.append(button('Inspect run',async()=>{
+      const inspect=button('Inspect run',async()=>{
         const {run,trace}=await api('trace',{id:r.id});
-        a.querySelector('button').remove();
+        const close=el('button','Close inspection')
+        close.className='minor'
+        close.onclick=()=>{
+          while(a.lastChild!==close)a.lastChild.remove()
+          close.replaceWith(inspect)
+          inspect.focus()
+        }
+        inspect.replaceWith(close)
+        close.focus()
         a.append(el('h3','Draft'),el('p',run.draft||'No draft'),el('h3','Source notes'),el('p',run.notes));
         const log=el('details');log.append(el('summary','Execution trace'));
         const filter=el('select'),events=el('div')
@@ -128,7 +136,8 @@ async function start(){
           }));
         }
         if(run.status==='Approved')a.append(button('Export report',async()=>save('run-'+r.id+'.txt',(await api('export',ref)).text)));
-      }));
+      })
+      a.append(inspect)
     });
   }
   if($('find'))$('find').oninput=render;
