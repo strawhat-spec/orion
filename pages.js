@@ -71,13 +71,18 @@ async function start(){
 
   function render(){
     const query=($('find')?.value||'').trim().toLowerCase();
+    const revision=$('revisionFilter')?.value
+    const stage=$('stageFilter')?.value
+    const exact=/^#\d+$/.test(query)
     const items=state.filter(r=>{
       if(route==='approvals'&&r.status!=='Pending')return false
-      if($('stageFilter')?.value&&r.status!==$('stageFilter').value)return false
-      if(/^#\d+$/.test(query))return '#'+r.id===query;
+      if(stage&&r.status!==stage)return false
+      if(revision==='first'&&r.revision!==1)return false
+      if(revision==='retry'&&r.revision<2)return false
+      if(exact)return '#'+r.id===query;
       return [r.goal,r.status,'Revision '+r.revision].join(' ').toLowerCase().includes(query);
     });
-    feedback(items.length?'':route==='approvals'?(query?'No matching pending runs.':'No runs awaiting approval.'):state.length?'No matching runs. Try a goal, status or #ID.':'Create a workflow to see your first run.');
+    feedback(items.length?'':route==='approvals'?((query||revision)?'No matching pending runs.':'No runs awaiting approval.'):state.length?'No matching runs. Try a goal, status or #ID.':'Create a workflow to see your first run.');
     $('count').textContent=items.length+' runs';
     if($('summary')){
       $('summary').disabled=!items.length
@@ -140,6 +145,7 @@ async function start(){
       a.append(inspect)
     });
   }
+  if($('revisionFilter'))$('revisionFilter').onchange=render;
   if($('find'))$('find').oninput=render;
   if($('stageFilter'))$('stageFilter').onchange=render;
   render();
