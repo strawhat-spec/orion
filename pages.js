@@ -105,6 +105,16 @@ async function start(){
         inspect.replaceWith(close)
         close.focus()
         a.append(el('h3','Draft'),el('p',run.draft||'No draft'),el('h3','Source notes'),el('p',run.notes));
+        if(Array.isArray(run.missingTerms)){
+          const coverage=el('section')
+          coverage.append(el('h3','Goal coverage'),el('p',run.missingTerms.length?
+            'Missing from selected lines: '+run.missingTerms.join(', '):
+            'All goal words appear in selected lines.'))
+          for(const item of run.ranking||[]){
+            coverage.append(el('p','Source line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
+          }
+          a.append(coverage)
+        }
         const log=el('details');log.append(el('summary','Execution trace'));
         const filter=el('select'),events=el('div')
         filter.setAttribute('aria-label','Trace agent')
