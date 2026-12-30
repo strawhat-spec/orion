@@ -48,7 +48,12 @@ with sync_playwright() as pw:
  see('#list','Approved')
  p.select_option('#stageFilter','Failed')
  assert p.locator('#list article').count()==0
+ assert p.is_disabled('#summary')
  p.select_option('#stageFilter','Approved')
+ with p.expect_download() as index: click('#summary')
+ rows=json.loads(index.value.path().read_text())
+ assert len(rows)==1 and set(rows[0])=={'id','status','revision'}
+ assert rows[0]['status']=='Approved'
  see('#list','Approved')
  click('button:text("Inspect run")')
  with p.expect_download():click('button:text("Export report")')

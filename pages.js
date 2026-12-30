@@ -79,6 +79,13 @@ async function start(){
     });
     feedback(items.length?'':route==='approvals'?'No runs awaiting approval.':state.length?'No matching runs. Try a goal, status or #ID.':'Create a workflow to see your first run.');
     $('count').textContent=items.length+' runs';
+    if($('summary')){
+      $('summary').disabled=!items.length
+      $('summary').onclick=()=>{
+        const rows=items.map(({id,status,revision})=>({id,status,revision}))
+        save('run-index.json',JSON.stringify(rows,null,2),'application/json')
+      }
+    }
     renderList(items,r=>{
       const a=card('list',r.goal,'#'+r.id+' · '+r.status+' · Revision '+r.revision);
       a.append(button('Inspect run',async()=>{
