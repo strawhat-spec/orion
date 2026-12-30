@@ -45,9 +45,13 @@ function processRequest(db,route,data){
    const source=run.notes.split('\n')
    let matches=0
    source.forEach((line,i)=>{
-     const text=line.trim(),score=[...keywords(text)].filter(w=>goal.has(w)).length
-     if(score&&!unique.has(text)){
-       unique.add(text);matches++
+     const text=line.trim()
+     if(!text||unique.has(text))return
+     unique.add(text)
+     let score=0
+     for(const word of keywords(text))if(goal.has(word))score++
+     if(score){
+       matches++
        const pos=lines.findIndex(x=>score>x.score)
        if(pos>=0)lines.splice(pos,0,{text,score,index:i+1})
        else if(lines.length<5)lines.push({text,score,index:i+1})
