@@ -57,6 +57,12 @@ with sync_playwright() as pw:
   number=int(button.inner_text().split()[-1])
   button.click()
   assert p.locator('#list mark').all_text_contents()==[notes[number-1]]
+  if len(notes)>1:
+   step=1 if number<len(notes) else -1
+   click('button:text("Next source line")' if step==1 else 'button:text("Previous source line")')
+   assert p.locator('#list mark').all_text_contents()==[notes[number-1+step]]
+   click('button:text("Return to match")')
+   assert p.locator('#list mark').all_text_contents()==[notes[number-1]]
  click('#list details summary >> nth=0')
  click('summary:text("Compare revisions")')
  see('#list details details','R1 · Rejected')
