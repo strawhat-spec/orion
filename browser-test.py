@@ -45,6 +45,14 @@ with sync_playwright() as pw:
  assert p.locator('#trace article').count()==11
  p.fill('#quickSearch','Revision 2')
  p.select_option('#quickScope','Pending')
+ click('#analytics summary')
+ see('#analytics','1 visible run · 1 revised · 1 retry')
+ with p.expect_download() as stats: click('#analytics button')
+ import json
+ totals=json.loads(stats.value.path().read_text())
+ assert totals['approvalPercent'] is None and totals['statuses']['Pending']==1
+ assert 'goal' not in totals and totals['retries']==1
+ click('#analytics summary')
  see('#quickCount','1 of 1 runs')
  p.select_option('#quickScope','Rejected')
  see('#quickCount','No matching runs')
@@ -201,6 +209,10 @@ with sync_playwright() as pw:
    const parent=(await api('trace',{id:1})).run,child=(await api('trace',{id:2})).run
    return parent.status==='Approved'&&child.notes===parent.draft&&child.parent.revision===1
  }""")
+ child.click('#analytics summary')
+ child.locator('#analytics').filter(has_text='100% approved among 1 decided run').wait_for()
+ child.select_option('#quickScope','Rejected')
+ assert child.is_disabled('#analytics button')
  child.reload()
  child.click('#runs button:text("#2")')
  child.click('button:text("Source run #1")')
