@@ -74,6 +74,16 @@ addEventListener('storage',event=>{
 })
 function processRequest(db,route,data){
  if(route==='state')return db.runs.map(({id,revision,goal,status})=>({id,revision,goal,status}))
+ if(route==='branch'){
+   const parent=db.runs.find(r=>r.id===data.id)
+   requireInput(parent&&parent.status==='Approved'&&parent.revision===data.revision,
+     'Only the current approved revision can start a dependent run.')
+   requireInput(typeof data.goal==='string'&&data.goal.trim(),'Enter a goal for the new run.')
+   // Read the approved output under the same lock as the child insertion.
+   const result=processRequest(db,'runs',{goal:data.goal,notes:parent.draft})
+   result.run.parent={id:parent.id,revision:parent.revision}
+   return result
+ }
  const first=route==='runs'
  const run=first?{id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
  requireInput(run,'Run no longer exists.')
