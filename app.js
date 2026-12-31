@@ -286,6 +286,25 @@ async function show({run,trace}){
   }
   $('results').replaceChildren();
   const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
+  if(recovering&&run.parent){
+    const parent=run.parent
+    row.append(button('Source run #'+parent.id+' · revision '+parent.revision,
+      async()=>show(await api('trace',{id:parent.id}))))
+  }
+  if(recovering&&status==='Approved'){
+    const panel=el('details'),goal=el('input')
+    goal.maxLength=300
+    goal.value=run.goal
+    goal.setAttribute('aria-label','Dependent run goal')
+    const start=button('Start dependent run',async()=>{
+      const child=await api('branch',{id,revision,goal:goal.value})
+      await show(child)
+      return 'Created run #'+child.run.id+' from approved run #'+id+'.'
+    })
+    panel.append(el('summary','Branch from approved output'),
+      el('p','Only the approved draft becomes the new source. Each branch has its own review and history.'),goal,start)
+    row.append(panel)
+  }
   if(run.ranking?.length){
     const why=el('details')
     why.append(el('summary','Why these lines?'))
