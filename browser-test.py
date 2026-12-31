@@ -179,6 +179,42 @@ with sync_playwright() as pw:
  r.click('#discardDraft')
  assert r.evaluate("draftRead('workflow')===null")
  r.close()
+ template_context=b.new_context()
+ templates=template_context.new_page()
+ templates.goto(url)
+ templates.on('dialog',lambda d:d.accept())
+ templates.click('summary:text("Workflow templates")')
+ peer=templates.context.new_page()
+ peer.goto(url)
+ peer.click('summary:text("Workflow templates")')
+ peer.fill('#goal','Keep this draft')
+ templates.reload()
+ templates.click('summary:text("Workflow templates")')
+ templates.fill('#goal','Review report')
+ templates.fill('#notes','Report due Monday')
+ templates.get_by_label('Template name').fill('Weekly')
+ templates.click('button:text("Save as template")')
+ templates.wait_for_selector('text=Template saved on this device.')
+ peer.wait_for_selector('select[aria-label="Saved templates"]:enabled')
+ assert peer.input_value('#goal')=='Keep this draft'
+ assert peer.get_by_label('Saved templates').inner_text()=='Weekly'
+ templates.reload()
+ templates.click('summary:text("Workflow templates")')
+ templates.fill('#goal','Another goal')
+ templates.click('button:text("Use template")')
+ assert templates.input_value('#goal')=='Review report'
+ assert templates.input_value('#notes')=='Report due Monday'
+ assert templates.locator('#runs button').count()==0
+ templates.click('button:text("Delete template")')
+ templates.wait_for_selector('text=Template deleted.')
+ for tab in [templates,peer]:
+  tab.wait_for_selector('select[aria-label="Saved templates"]:disabled')
+  assert tab.get_by_role('button',name='Use template').is_disabled()
+  assert tab.get_by_role('button',name='Delete template').is_disabled()
+ assert peer.input_value('#goal')=='Keep this draft'
+ peer.close()
+ assert templates.input_value('#goal')=='Review report'
+ template_context.close()
  # A stale tab must neither overwrite nor discard another editor's saved value.
  shared=b.new_context()
  first=shared.new_page()
