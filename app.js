@@ -24,7 +24,7 @@ function bind(control, action) {
     } catch (err) {
       $('status').textContent = err.message;
     } finally {
-      control.disabled = false;
+      control.disabled = control.getAttribute('aria-disabled') === 'true';
     }
   };
 }
@@ -121,8 +121,12 @@ function installTemplates(){
       option.value=item.id
       list.append(option)
     }
-    if(id)list.value=id
-    load.disabled=remove.disabled=list.disabled=!items.length
+    if(items.some(item=>item.id===id))list.value=id
+    list.disabled=!items.length
+    for(const action of [load,remove]){
+      action.setAttribute('aria-disabled',String(!items.length))
+      action.disabled=!items.length
+    }
   }
   const add=button('Save as template',async()=>{
     const title=name.value.trim(),{goal,notes}=config()
@@ -158,7 +162,14 @@ function installTemplates(){
   })
   panel.append(el('summary','Workflow templates'),el('p','Save a copy of your goal and all source lines in this browser.'),name,add,list,load,remove)
   $('run').after(panel)
-  try{render()}catch{panel.hidden=true;draftNotice('Templates unavailable.')}
+  function syncTemplates(){
+    try{render(list.value);panel.hidden=false}
+    catch{panel.hidden=true;draftNotice('Templates unavailable.')}
+  }
+  addEventListener('storage',event=>{
+    if(event.key===key||event.key===null)syncTemplates()
+  })
+  syncTemplates()
 }
 async function refresh(){
   const list=await api();
