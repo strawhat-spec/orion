@@ -85,9 +85,64 @@ const recovering=typeof draftRead==='function'
 const config=()=>({goal:$('goal').value,notes:$('notes').value})
 const defaultConfig=config()
 let draftKey='workflow',draftFallback=defaultConfig
+// Keep the textarea as the canonical source for drafts, templates and runs.
+const builder=el('details'),cards=el('div'),notes=$('notes')
+builder.id='sourceBuilder'
+builder.append(el('summary','Arrange sources'),cards)
+notes.parentElement.after(builder)
+function renderSources(){
+  if(!builder.open)return
+  cards.replaceChildren()
+  const lines=notes.value.split('\n')
+  if(lines.length>100){
+    cards.append(el('p','Use the text editor above for more than 100 lines.'))
+    return
+  }
+  function commit(focus){
+    notes.value=lines.join('\n')
+    notes.dispatchEvent(new Event('input'))
+    cards.querySelectorAll('input')[focus]?.focus()
+  }
+  function control(label,action,disabled=false){
+    const item=el('button',label)
+    item.type='button'
+    item.className='minor'
+    item.disabled=disabled
+    item.onclick=action
+    return item
+  }
+  lines.forEach((text,i)=>{
+    const card=el('article'),input=el('input')
+    input.value=text
+    input.setAttribute('aria-label','Source line '+(i+1))
+    input.oninput=()=>{
+      lines[i]=input.value
+      notes.value=lines.join('\n')
+      if(recovering)draftWrite(draftKey,config())
+    }
+    const move=j=>{
+      const [value]=lines.splice(i,1)
+      lines.splice(j,0,value)
+      commit(j)
+    }
+    card.append(el('small','Source '+(i+1)),input,
+      control('Move up',()=>move(i-1),!i),
+      control('Move down',()=>move(i+1),i===lines.length-1),
+      control('Remove',()=>{
+        if(lines[i].trim()&&!confirm('Remove source line '+(i+1)+' from this draft?'))return
+        lines.splice(i,1)
+        commit(Math.max(0,Math.min(i,lines.length-1)))
+      }))
+    cards.append(card)
+  })
+  cards.append(control('Add source line',()=>{lines.push('');commit(lines.length-1)},lines.length>=100))
+}
+builder.ontoggle=renderSources
+notes.addEventListener('input',renderSources)
 function applyConfig(d){
   $('goal').value=d.goal
   $('notes').value=d.notes
+  renderSources()
 }
 function recoverConfig(key,fallback){
   const d=recovering?draftRead(key):null
