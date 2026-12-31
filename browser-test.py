@@ -36,6 +36,16 @@ with sync_playwright() as pw:
  click('#results button:text("Rejected")')
  click('button:text("Retry with edited notes")')
  see('#results','revision 2')
+ p.fill('#quickSearch','Revision 2')
+ p.select_option('#quickScope','Pending')
+ see('#quickCount','1 of 1 runs')
+ p.select_option('#quickScope','Rejected')
+ see('#quickCount','No matching runs')
+ assert p.locator('#runs button:visible').count()==0
+ click('#quickReset')
+ p.fill('#quickSearch','#1')
+ assert p.locator('#runs button:visible').count()==1
+ click('#quickReset')
  p.goto(url+'/approvals')
  see('#list','Pending')
  p.select_option('#revisionFilter','first')

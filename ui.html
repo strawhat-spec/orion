@@ -43,6 +43,12 @@ Launch milestones include evaluation and approval.</textarea>
 </label>
 <button id="run">▶ &nbsp; Start workflow</button>
 <h2>Run history</h2>
+<input type="search" id="quickSearch" autocomplete="off" aria-label="Search recent workflows" placeholder="Goal, revision or #ID">
+<div class="row">
+<select id="quickScope" aria-label="Workflow status"><option value="">All statuses</option><option value="Pending">Pending</option><option value="Approved">Approved</option><option value="Rejected">Rejected</option><option value="Failed">Failed</option></select>
+<button type="button" class="minor" id="quickReset">Reset</button>
+<small role="status" id="quickCount"></small>
+</div>
 <div id="runs"></div>
 </aside>
 <section>
