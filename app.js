@@ -61,16 +61,46 @@ const quickIndex=new Map()
 function indexEntry(node,id,terms,scope){
   quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
 }
+const analytics=el('details'),metrics=el('div'),downloadMetrics=el('button','Download run statistics')
+analytics.id='analytics'
+analytics.append(el('summary','Workflow analytics'),metrics,downloadMetrics)
+$('runs').before(analytics)
+function summarizeRuns(visible){
+  const statuses={Approved:0,Rejected:0,Pending:0,Failed:0}
+  let revised=0,retries=0
+  for(const run of visible){
+    if(Object.hasOwn(statuses,run.status))statuses[run.status]++
+    if(run.revision>1){revised++;retries+=run.revision-1}
+  }
+  const reviewed=statuses.Approved+statuses.Rejected
+  const approval=reviewed?Math.round(1000*statuses.Approved/reviewed)/10:null
+  metrics.replaceChildren(el('p',visible.length+' visible '+(visible.length===1?'run':'runs')+' · '+revised+' revised · '+retries+(retries===1?' retry':' retries')))
+  metrics.append(el('p',reviewed?approval+'% approved among '+reviewed+(reviewed===1?' decided run':' decided runs'):'No approval decisions in this view.'))
+  for(const [status,count] of Object.entries(statuses)){
+    const bar=el('progress')
+    bar.max=visible.length||1
+    bar.value=count
+    bar.style.width='100%'
+    bar.setAttribute('aria-label',status+' runs')
+    metrics.append(el('small',status+' · '+count),bar)
+  }
+  downloadMetrics.disabled=!visible.length
+  downloadMetrics.onclick=()=>save('workflow-statistics.json',JSON.stringify({
+    visibleRuns:visible.length,statuses,revised,retries,decidedRuns:reviewed,approvalPercent:approval
+  },null,2),'application/json')
+}
 function applySearch(){
   const term=$('quickSearch').value.trim().toLowerCase()
   const scope=$('quickScope').value
   let matches=0
+  const visible=[]
   for(const [node,item] of quickIndex){
     const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
     const show=found&&(!scope||item.scope===scope)
     node.style.display=show?'':'none'
-    if(show)matches++
+    if(show){matches++;visible.push(item.run)}
   }
+  summarizeRuns(visible)
   $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' runs':'No matching runs'
 }
 $('quickSearch').oninput=applySearch
@@ -234,6 +264,7 @@ async function refresh(){
   for(const r of list){
     const entry=button('#'+r.id+' · '+r.status+' · '+r.goal,async()=>show(await api('trace',{id:r.id})))
     indexEntry(entry,r.id,[r.goal,r.status,'revision '+r.revision],r.status)
+    quickIndex.get(entry).run=r
     $('runs').append(entry)
   }
   applySearch()
