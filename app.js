@@ -183,8 +183,57 @@ function recoverConfig(key,fallback){
 if(recovering){
   recoverConfig(draftKey,defaultConfig)
   installTemplates()
+  installDraftBackup()
   for(const id of ['goal','notes'])$(id).addEventListener('input',()=>draftWrite(draftKey,config()))
   $('discardDraft').onclick=()=>{if(!draftRemove(draftKey))return;recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
+}
+function installDraftBackup(){
+  const panel=el('details'),file=el('input'),notice=el('p')
+  panel.id='draftBackup'
+  file.type='file'
+  file.accept='.json,application/json'
+  file.setAttribute('aria-label','Workflow backup file')
+  notice.setAttribute('role','status')
+  const format='orion.workflow.v1'
+  function valid(data){
+    return data?.format===format&&typeof data.goal==='string'&&data.goal.length<=300&&
+      !/[\r\n]/.test(data.goal)&&typeof data.notes==='string'&&data.notes.length<=64000
+  }
+  const download=el('button','Download draft JSON')
+  download.type='button'
+  download.onclick=()=>{
+    const data={format,...config()}
+    if(!valid(data)){notice.textContent='Limit the goal to 300 characters and sources to 64,000.';return}
+    save('orion-draft.json',JSON.stringify(data,null,2),'application/json')
+    notice.textContent='Draft download requested.'
+  }
+  const restore=el('button','Restore workflow draft')
+  restore.type='button'
+  restore.onclick=async()=>{
+    const chosen=file.files[0]
+    if(!chosen){notice.textContent='Choose an ORION draft JSON file.';return}
+    if(chosen.size>512*1024){notice.textContent='Choose a backup up to 512 KiB.';return}
+    restore.disabled=file.disabled=true
+    try{
+      const data=JSON.parse(await chosen.text())
+      if(!valid(data))throw Error()
+      if(draftKey!=='workflow'){notice.textContent='Finish the retry or reopen the studio before restoring.';return}
+      if(!confirm('Replace the current workflow draft with the goal and sources in this file?')){
+        notice.textContent='Draft unchanged.'
+        return
+      }
+      const value={goal:data.goal,notes:data.notes.replace(/\r\n?/g,'\n')}
+      if(!draftWrite('workflow',value)){notice.textContent='Restore stopped. Check draft status.';return}
+      applyConfig(value)
+      file.value=''
+      notice.textContent='Workflow draft restored. Review the goal and sources before running.'
+    }catch{notice.textContent='Cannot read this ORION draft. Choose a valid backup.'}
+    finally{restore.disabled=file.disabled=false}
+  }
+  panel.append(el('summary','Draft backup and recovery'),
+    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Runs and decisions stay separate.'),
+    download,file,restore,notice)
+  $('draftStatus').before(panel)
 }
 function installTemplates(){
   const key=storageKey+'.templates'
