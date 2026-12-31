@@ -56,6 +56,31 @@ function save(name, content, type = 'text/plain') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
+// Filter loaded entries in place so the editor and its focus survive a search.
+const quickIndex=new Map()
+function indexEntry(node,id,terms,scope){
+  quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
+}
+function applySearch(){
+  const term=$('quickSearch').value.trim().toLowerCase()
+  const scope=$('quickScope').value
+  let matches=0
+  for(const [node,item] of quickIndex){
+    const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
+    const show=found&&(!scope||item.scope===scope)
+    node.style.display=show?'':'none'
+    if(show)matches++
+  }
+  $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' runs':'No matching runs'
+}
+$('quickSearch').oninput=applySearch
+$('quickScope').onchange=applySearch
+$('quickReset').onclick=()=>{
+  $('quickSearch').value=''
+  $('quickScope').value=''
+  applySearch()
+  $('quickSearch').focus()
+}
 const recovering=typeof draftRead==='function'
 const config=()=>({goal:$('goal').value,notes:$('notes').value})
 const defaultConfig=config()
@@ -79,7 +104,13 @@ async function refresh(){
   const list=await api();
   $('count').textContent=list.length+' recent runs';
   $('runs').replaceChildren();
-  for (const r of list) $('runs').append(button('#'+r.id+' '+r.status+' · '+r.goal,async()=>show(await api('trace',{id:r.id}))));
+  quickIndex.clear()
+  for(const r of list){
+    const entry=button('#'+r.id+' · '+r.status+' · '+r.goal,async()=>show(await api('trace',{id:r.id})))
+    indexEntry(entry,r.id,[r.goal,r.status,'revision '+r.revision],r.status)
+    $('runs').append(entry)
+  }
+  applySearch()
 }
 async function show({run,trace}){
   const {id,revision,status}=run;
