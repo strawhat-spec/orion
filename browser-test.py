@@ -36,6 +36,13 @@ with sync_playwright() as pw:
  click('#results button:text("Rejected")')
  click('button:text("Retry with edited notes")')
  see('#results','revision 2')
+ p.select_option('[aria-label="Execution revisions"]','1')
+ p.select_option('[aria-label="Execution stages"]','Human')
+ see('#trace','Rejected')
+ p.select_option('[aria-label="Execution revisions"]','2')
+ assert p.locator('#trace article').count()==0
+ click('#execution button')
+ assert p.locator('#trace article').count()==11
  p.fill('#quickSearch','Revision 2')
  p.select_option('#quickScope','Pending')
  see('#quickCount','1 of 1 runs')
