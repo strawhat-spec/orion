@@ -56,6 +56,25 @@ function save(name, content, type = 'text/plain') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
+const recovering=typeof draftRead==='function'
+const config=()=>({goal:$('goal').value,notes:$('notes').value})
+const defaultConfig=config()
+let draftKey='workflow',draftFallback=defaultConfig
+function applyConfig(d){
+  $('goal').value=d.goal
+  $('notes').value=d.notes
+}
+function recoverConfig(key,fallback){
+  const d=recovering?draftRead(key):null
+  const valid=d&&typeof d.goal==='string'&&d.goal.length<=300&&typeof d.notes==='string'&&d.notes.length<=64000
+  applyConfig(valid?d:fallback)
+  if(recovering)draftNotice(valid?'Unsubmitted '+(key==='workflow'?'workflow':'retry')+' draft restored.':'Unsubmitted edits can be recovered on this browser.')
+}
+if(recovering){
+  recoverConfig(draftKey,defaultConfig)
+  for(const id of ['goal','notes'])$(id).addEventListener('input',()=>draftWrite(draftKey,config()))
+  $('discardDraft').onclick=()=>{draftRemove(draftKey);recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
+}
 async function refresh(){
   const list=await api();
   $('count').textContent=list.length+' recent runs';
@@ -64,6 +83,9 @@ async function refresh(){
 }
 async function show({run,trace}){
   const {id,revision,status}=run;
+  if(!['Rejected','Failed'].includes(status)&&draftKey!=='workflow'){
+    draftKey='workflow';draftFallback=defaultConfig;recoverConfig(draftKey,defaultConfig)
+  }
   $('results').replaceChildren();
   const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
   if(run.ranking?.length){
@@ -87,9 +109,16 @@ async function show({run,trace}){
     await show(await api('trace',{id}));
   }));
   if(['Rejected','Failed'].includes(status)){
-    $('notes').value=run.notes;
-    $('goal').value=run.goal;
-    row.append(button('Retry with edited notes',async()=>show(await api('retry',{id,revision,notes:$('notes').value}))));
+    draftKey='retry-'+id+'-'+revision
+    draftFallback={goal:run.goal,notes:run.notes}
+    recoverConfig(draftKey,draftFallback)
+    row.append(button('Retry with edited notes',async()=>{
+      const submitted=config(),key='retry-'+id+'-'+revision
+      const next=await api('retry',{id,revision,notes:submitted.notes})
+      if(recovering)draftRemove(key,submitted)
+      draftKey='workflow';draftFallback=defaultConfig
+      await show(next)
+    }));
   }
   $('trace').replaceChildren();
   $('phase').textContent='Run '+id+' / '+status;
@@ -97,7 +126,13 @@ async function show({run,trace}){
   stages(trace);
   await refresh();
 }
-bind('run',async()=>show(await api('runs',{goal:$('goal').value,notes:$('notes').value})));
+bind('run',async()=>{
+  const submitted=config(),key=draftKey
+  const result=await api('runs',submitted)
+  if(recovering)draftRemove(key,submitted)
+  draftKey='workflow';draftFallback=defaultConfig
+  await show(result)
+});
 
 refresh().catch(err => $('status').textContent = err.message);
 
