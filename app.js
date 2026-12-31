@@ -238,6 +238,47 @@ async function refresh(){
   }
   applySearch()
 }
+function executionTimeline(trace){
+  const panel=el('div'),revision=el('select'),stage=el('select'),info=el('p')
+  panel.id='execution'
+  $('execution')?.remove()
+  $('trace').before(panel)
+  let current='Earlier'
+  const rows=trace.map((event,i)=>{
+    const match=event.agent==='Planner'&&/^Revision (\d+)\b/.exec(event.message)
+    if(match)current=match[1]
+    return {...event,version:current,step:i+1}
+  })
+  function options(select,title,values){
+    select.setAttribute('aria-label',title)
+    const all=el('option','All '+title.toLowerCase())
+    all.value=''
+    select.append(all)
+    for(const value of new Set(values)){
+      const choice=el('option',select===revision?'Revision '+value:value)
+      choice.value=value
+      select.append(choice)
+    }
+  }
+  options(revision,'Execution revisions',rows.map(r=>r.version))
+  options(stage,'Execution stages',rows.map(r=>r.agent))
+  const reset=el('button','Show full timeline')
+  reset.className='minor'
+  info.setAttribute('role','status')
+  panel.append(revision,stage,reset,info)
+  function draw(){
+    $('trace').replaceChildren()
+    const selected=rows.filter(r=>(!revision.value||revision.value===r.version)&&(!stage.value||stage.value===r.agent))
+    info.textContent=selected.length+' of '+rows.length+' steps · UTC'
+    for(const event of selected){
+      const row=card('trace',event.step+' · '+event.agent+' · '+event.created,event.message)
+      row.prepend(el('small','Revision '+event.version))
+    }
+  }
+  revision.onchange=stage.onchange=draw
+  reset.onclick=()=>{revision.value=stage.value='';draw()}
+  draw()
+}
 async function show({run,trace}){
   const {id,revision,status}=run;
   if(!['Rejected','Failed'].includes(status)&&draftKey!=='workflow'){
@@ -279,7 +320,7 @@ async function show({run,trace}){
   }
   $('trace').replaceChildren();
   $('phase').textContent='Run '+id+' / '+status;
-  for(const [i,e] of trace.entries()) card('trace',e.agent+' · '+e.created,e.message).style.animationDelay=(i*80)+'ms';
+  executionTimeline(trace)
   stages(trace);
   await refresh();
 }
