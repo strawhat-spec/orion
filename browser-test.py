@@ -180,6 +180,21 @@ with sync_playwright() as pw:
  assert r.evaluate("draftRead('workflow')===null")
  r.close()
  template_context=b.new_context()
+ editor=b.new_page()
+ editor.goto(url)
+ editor.fill('#notes','Alpha\nBeta')
+ editor.click('#sourceBuilder summary')
+ editor.get_by_label('Source line 2',exact=True).fill('Gamma')
+ editor.locator('#sourceBuilder article').last.get_by_text('Move up').click()
+ assert editor.input_value('#notes')=='Gamma\nAlpha'
+ editor.get_by_text('Add source line',exact=True).click()
+ editor.get_by_label('Source line 3',exact=True).fill('Delta')
+ editor.on('dialog',lambda d:d.accept())
+ editor.locator('#sourceBuilder article').nth(1).get_by_text('Remove',exact=True).click()
+ editor.reload()
+ assert editor.input_value('#notes')=='Gamma\nDelta'
+ assert editor.locator('#runs button').count()==0
+ editor.close()
  templates=template_context.new_page()
  templates.goto(url)
  templates.on('dialog',lambda d:d.accept())
@@ -240,3 +255,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+
