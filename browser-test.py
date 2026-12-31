@@ -36,8 +36,23 @@ with sync_playwright() as pw:
  click('#results button:text("Rejected")')
  click('button:text("Retry with edited notes")')
  see('#results','revision 2')
+ p.select_option('[aria-label="Execution revisions"]','1')
+ p.select_option('[aria-label="Execution stages"]','Human')
+ see('#trace','Rejected')
+ p.select_option('[aria-label="Execution revisions"]','2')
+ assert p.locator('#trace article').count()==0
+ click('#execution button')
+ assert p.locator('#trace article').count()==11
  p.fill('#quickSearch','Revision 2')
  p.select_option('#quickScope','Pending')
+ click('#analytics summary')
+ see('#analytics','1 visible run · 1 revised · 1 retry')
+ with p.expect_download() as stats: click('#analytics button')
+ import json
+ totals=json.loads(stats.value.path().read_text())
+ assert totals['approvalPercent'] is None and totals['statuses']['Pending']==1
+ assert 'goal' not in totals and totals['retries']==1
+ click('#analytics summary')
  see('#quickCount','1 of 1 runs')
  p.select_option('#quickScope','Rejected')
  see('#quickCount','No matching runs')
@@ -179,7 +194,47 @@ with sync_playwright() as pw:
  r.click('#discardDraft')
  assert r.evaluate("draftRead('workflow')===null")
  r.close()
+ child=b.new_page()
+ child.set_default_timeout(5000)
+ child.goto(url)
+ child.click('#run')
+ child.wait_for_selector('#results button:text("Approved")')
+ assert child.evaluate("""async()=>{try{await api('branch',{id:1,revision:1,goal:'launch'});return false}catch{return true}}""")
+ child.click('#results button:text("Approved")')
+ child.click('summary:text("Branch from approved output")')
+ child.get_by_label('Dependent run goal').fill('launch')
+ child.click('button:text("Start dependent run")')
+ child.locator('#phase').filter(has_text='Run 2 / Pending').wait_for()
+ assert child.evaluate("""async()=>{
+   const parent=(await api('trace',{id:1})).run,child=(await api('trace',{id:2})).run
+   return parent.status==='Approved'&&child.notes===parent.draft&&child.parent.revision===1
+ }""")
+ child.click('#analytics summary')
+ child.locator('#analytics').filter(has_text='100% approved among 1 decided run').wait_for()
+ child.select_option('#quickScope','Rejected')
+ assert child.is_disabled('#analytics button')
+ child.reload()
+ child.click('#runs button:text("#2")')
+ child.click('button:text("Source run #1")')
+ child.locator('#phase').filter(has_text='Run 1 / Approved').wait_for()
+ assert child.evaluate("""async()=>{try{await api('branch',{id:1,revision:99,goal:'launch'});return false}catch{return (await api()).length===2}}""")
+ child.close()
  template_context=b.new_context()
+ editor=b.new_page()
+ editor.goto(url)
+ editor.fill('#notes','Alpha\nBeta')
+ editor.click('#sourceBuilder summary')
+ editor.get_by_label('Source line 2',exact=True).fill('Gamma')
+ editor.locator('#sourceBuilder article').last.get_by_text('Move up').click()
+ assert editor.input_value('#notes')=='Gamma\nAlpha'
+ editor.get_by_text('Add source line',exact=True).click()
+ editor.get_by_label('Source line 3',exact=True).fill('Delta')
+ editor.on('dialog',lambda d:d.accept())
+ editor.locator('#sourceBuilder article').nth(1).get_by_text('Remove',exact=True).click()
+ editor.reload()
+ assert editor.input_value('#notes')=='Gamma\nDelta'
+ assert editor.locator('#runs button').count()==0
+ editor.close()
  templates=template_context.new_page()
  templates.goto(url)
  templates.on('dialog',lambda d:d.accept())
@@ -240,3 +295,4 @@ with sync_playwright() as pw:
  with p.expect_navigation():click('#eraseLocal')
  b.close()
  print('PASS',name)
+

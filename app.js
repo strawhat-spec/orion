@@ -61,16 +61,46 @@ const quickIndex=new Map()
 function indexEntry(node,id,terms,scope){
   quickIndex.set(node,{id:'#'+id,text:terms.join(' ').toLowerCase(),scope:String(scope)})
 }
+const analytics=el('details'),metrics=el('div'),downloadMetrics=el('button','Download run statistics')
+analytics.id='analytics'
+analytics.append(el('summary','Workflow analytics'),metrics,downloadMetrics)
+$('runs').before(analytics)
+function summarizeRuns(visible){
+  const statuses={Approved:0,Rejected:0,Pending:0,Failed:0}
+  let revised=0,retries=0
+  for(const run of visible){
+    if(Object.hasOwn(statuses,run.status))statuses[run.status]++
+    if(run.revision>1){revised++;retries+=run.revision-1}
+  }
+  const reviewed=statuses.Approved+statuses.Rejected
+  const approval=reviewed?Math.round(1000*statuses.Approved/reviewed)/10:null
+  metrics.replaceChildren(el('p',visible.length+' visible '+(visible.length===1?'run':'runs')+' · '+revised+' revised · '+retries+(retries===1?' retry':' retries')))
+  metrics.append(el('p',reviewed?approval+'% approved among '+reviewed+(reviewed===1?' decided run':' decided runs'):'No approval decisions in this view.'))
+  for(const [status,count] of Object.entries(statuses)){
+    const bar=el('progress')
+    bar.max=visible.length||1
+    bar.value=count
+    bar.style.width='100%'
+    bar.setAttribute('aria-label',status+' runs')
+    metrics.append(el('small',status+' · '+count),bar)
+  }
+  downloadMetrics.disabled=!visible.length
+  downloadMetrics.onclick=()=>save('workflow-statistics.json',JSON.stringify({
+    visibleRuns:visible.length,statuses,revised,retries,decidedRuns:reviewed,approvalPercent:approval
+  },null,2),'application/json')
+}
 function applySearch(){
   const term=$('quickSearch').value.trim().toLowerCase()
   const scope=$('quickScope').value
   let matches=0
+  const visible=[]
   for(const [node,item] of quickIndex){
     const found=/^#\d+$/.test(term)?item.id===term:item.text.includes(term)
     const show=found&&(!scope||item.scope===scope)
     node.style.display=show?'':'none'
-    if(show)matches++
+    if(show){matches++;visible.push(item.run)}
   }
+  summarizeRuns(visible)
   $('quickCount').textContent=(matches||!quickIndex.size)?matches+' of '+quickIndex.size+' runs':'No matching runs'
 }
 $('quickSearch').oninput=applySearch
@@ -85,9 +115,64 @@ const recovering=typeof draftRead==='function'
 const config=()=>({goal:$('goal').value,notes:$('notes').value})
 const defaultConfig=config()
 let draftKey='workflow',draftFallback=defaultConfig
+// Keep the textarea as the canonical source for drafts, templates and runs.
+const builder=el('details'),cards=el('div'),notes=$('notes')
+builder.id='sourceBuilder'
+builder.append(el('summary','Arrange sources'),cards)
+notes.parentElement.after(builder)
+function renderSources(){
+  if(!builder.open)return
+  cards.replaceChildren()
+  const lines=notes.value.split('\n')
+  if(lines.length>100){
+    cards.append(el('p','Use the text editor above for more than 100 lines.'))
+    return
+  }
+  function commit(focus){
+    notes.value=lines.join('\n')
+    notes.dispatchEvent(new Event('input'))
+    cards.querySelectorAll('input')[focus]?.focus()
+  }
+  function control(label,action,disabled=false){
+    const item=el('button',label)
+    item.type='button'
+    item.className='minor'
+    item.disabled=disabled
+    item.onclick=action
+    return item
+  }
+  lines.forEach((text,i)=>{
+    const card=el('article'),input=el('input')
+    input.value=text
+    input.setAttribute('aria-label','Source line '+(i+1))
+    input.oninput=()=>{
+      lines[i]=input.value
+      notes.value=lines.join('\n')
+      if(recovering)draftWrite(draftKey,config())
+    }
+    const move=j=>{
+      const [value]=lines.splice(i,1)
+      lines.splice(j,0,value)
+      commit(j)
+    }
+    card.append(el('small','Source '+(i+1)),input,
+      control('Move up',()=>move(i-1),!i),
+      control('Move down',()=>move(i+1),i===lines.length-1),
+      control('Remove',()=>{
+        if(lines[i].trim()&&!confirm('Remove source line '+(i+1)+' from this draft?'))return
+        lines.splice(i,1)
+        commit(Math.max(0,Math.min(i,lines.length-1)))
+      }))
+    cards.append(card)
+  })
+  cards.append(control('Add source line',()=>{lines.push('');commit(lines.length-1)},lines.length>=100))
+}
+builder.ontoggle=renderSources
+notes.addEventListener('input',renderSources)
 function applyConfig(d){
   $('goal').value=d.goal
   $('notes').value=d.notes
+  renderSources()
 }
 function recoverConfig(key,fallback){
   const d=recovering?draftRead(key):null
@@ -179,9 +264,51 @@ async function refresh(){
   for(const r of list){
     const entry=button('#'+r.id+' · '+r.status+' · '+r.goal,async()=>show(await api('trace',{id:r.id})))
     indexEntry(entry,r.id,[r.goal,r.status,'revision '+r.revision],r.status)
+    quickIndex.get(entry).run=r
     $('runs').append(entry)
   }
   applySearch()
+}
+function executionTimeline(trace){
+  const panel=el('div'),revision=el('select'),stage=el('select'),info=el('p')
+  panel.id='execution'
+  $('execution')?.remove()
+  $('trace').before(panel)
+  let current='Earlier'
+  const rows=trace.map((event,i)=>{
+    const match=event.agent==='Planner'&&/^Revision (\d+)\b/.exec(event.message)
+    if(match)current=match[1]
+    return {...event,version:current,step:i+1}
+  })
+  function options(select,title,values){
+    select.setAttribute('aria-label',title)
+    const all=el('option','All '+title.toLowerCase())
+    all.value=''
+    select.append(all)
+    for(const value of new Set(values)){
+      const choice=el('option',select===revision?'Revision '+value:value)
+      choice.value=value
+      select.append(choice)
+    }
+  }
+  options(revision,'Execution revisions',rows.map(r=>r.version))
+  options(stage,'Execution stages',rows.map(r=>r.agent))
+  const reset=el('button','Show full timeline')
+  reset.className='minor'
+  info.setAttribute('role','status')
+  panel.append(revision,stage,reset,info)
+  function draw(){
+    $('trace').replaceChildren()
+    const selected=rows.filter(r=>(!revision.value||revision.value===r.version)&&(!stage.value||stage.value===r.agent))
+    info.textContent=selected.length+' of '+rows.length+' steps · UTC'
+    for(const event of selected){
+      const row=card('trace',event.step+' · '+event.agent+' · '+event.created,event.message)
+      row.prepend(el('small','Revision '+event.version))
+    }
+  }
+  revision.onchange=stage.onchange=draw
+  reset.onclick=()=>{revision.value=stage.value='';draw()}
+  draw()
 }
 async function show({run,trace}){
   const {id,revision,status}=run;
@@ -190,6 +317,25 @@ async function show({run,trace}){
   }
   $('results').replaceChildren();
   const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
+  if(recovering&&run.parent){
+    const parent=run.parent
+    row.append(button('Source run #'+parent.id+' · revision '+parent.revision,
+      async()=>show(await api('trace',{id:parent.id}))))
+  }
+  if(recovering&&status==='Approved'){
+    const panel=el('details'),goal=el('input')
+    goal.maxLength=300
+    goal.value=run.goal
+    goal.setAttribute('aria-label','Dependent run goal')
+    const start=button('Start dependent run',async()=>{
+      const child=await api('branch',{id,revision,goal:goal.value})
+      await show(child)
+      return 'Created run #'+child.run.id+' from approved run #'+id+'.'
+    })
+    panel.append(el('summary','Branch from approved output'),
+      el('p','Only the approved draft becomes the new source. Each branch has its own review and history.'),goal,start)
+    row.append(panel)
+  }
   if(run.ranking?.length){
     const why=el('details')
     why.append(el('summary','Why these lines?'))
@@ -224,7 +370,7 @@ async function show({run,trace}){
   }
   $('trace').replaceChildren();
   $('phase').textContent='Run '+id+' / '+status;
-  for(const [i,e] of trace.entries()) card('trace',e.agent+' · '+e.created,e.message).style.animationDelay=(i*80)+'ms';
+  executionTimeline(trace)
   stages(trace);
   await refresh();
 }
