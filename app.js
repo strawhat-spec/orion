@@ -73,7 +73,7 @@ function recoverConfig(key,fallback){
 if(recovering){
   recoverConfig(draftKey,defaultConfig)
   for(const id of ['goal','notes'])$(id).addEventListener('input',()=>draftWrite(draftKey,config()))
-  $('discardDraft').onclick=()=>{draftRemove(draftKey);recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
+  $('discardDraft').onclick=()=>{if(!draftRemove(draftKey))return;recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
 }
 async function refresh(){
   const list=await api();
