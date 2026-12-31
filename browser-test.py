@@ -179,6 +179,26 @@ with sync_playwright() as pw:
  r.click('#discardDraft')
  assert r.evaluate("draftRead('workflow')===null")
  r.close()
+ templates=b.new_page()
+ templates.goto(url)
+ templates.on('dialog',lambda d:d.accept())
+ templates.click('summary:text("Workflow templates")')
+ templates.fill('#goal','Review report')
+ templates.fill('#notes','Report due Monday')
+ templates.get_by_label('Template name').fill('Weekly')
+ templates.click('button:text("Save as template")')
+ templates.wait_for_selector('text=Template saved on this device.')
+ templates.reload()
+ templates.click('summary:text("Workflow templates")')
+ templates.fill('#goal','Another goal')
+ templates.click('button:text("Use template")')
+ assert templates.input_value('#goal')=='Review report'
+ assert templates.input_value('#notes')=='Report due Monday'
+ assert templates.locator('#runs button').count()==0
+ templates.click('button:text("Delete template")')
+ assert templates.get_by_label('Saved templates').is_disabled()
+ assert templates.input_value('#goal')=='Review report'
+ templates.close()
  # A stale tab must neither overwrite nor discard another editor's saved value.
  shared=b.new_context()
  first=shared.new_page()

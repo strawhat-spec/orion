@@ -97,8 +97,68 @@ function recoverConfig(key,fallback){
 }
 if(recovering){
   recoverConfig(draftKey,defaultConfig)
+  installTemplates()
   for(const id of ['goal','notes'])$(id).addEventListener('input',()=>draftWrite(draftKey,config()))
   $('discardDraft').onclick=()=>{if(!draftRemove(draftKey))return;recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
+}
+function installTemplates(){
+  const key=storageKey+'.templates'
+  const panel=el('details'),name=el('input'),list=el('select')
+  name.placeholder='Template name'
+  name.maxLength=60
+  name.setAttribute('aria-label','Template name')
+  list.setAttribute('aria-label','Saved templates')
+  const read=()=>{
+    const items=JSON.parse(localStorage.getItem(key)||'[]')
+    if(!Array.isArray(items)||items.some(t=>!t||!['id','name','goal','notes'].every(k=>typeof t[k]==='string')))throw Error('Invalid template storage.')
+    return items
+  }
+  function render(id){
+    const items=read()
+    list.replaceChildren()
+    for(const item of items){
+      const option=el('option',item.name)
+      option.value=item.id
+      list.append(option)
+    }
+    if(id)list.value=id
+    load.disabled=remove.disabled=list.disabled=!items.length
+  }
+  const add=button('Save as template',async()=>{
+    const title=name.value.trim(),{goal,notes}=config()
+    if(!title||!goal.trim()||!notes.trim()||goal.length>300||notes.length>64000)throw Error('Enter a name, a goal and valid sources.')
+    await navigator.locks.request(storageKey,()=>{
+      const items=read()
+      if(items.length>=20)throw Error('Delete a template before saving more than 20.')
+      if(items.some(t=>t.name.toLowerCase()===title.toLowerCase()))throw Error('Choose a different template name.')
+      const id=crypto.randomUUID()
+      localStorage.setItem(key,JSON.stringify([...items,{id,name:title,goal,notes}]))
+      render(id);name.value=''
+    })
+    return 'Template saved on this device.'
+  })
+  const load=button('Use template',async()=>{
+    const choice=read().find(t=>t.id===list.value)
+    if(!choice)throw Error('Template unavailable. Reload this page.')
+    if(draftKey!=='workflow')throw Error('Finish the retry or reopen the studio before loading a template.')
+    if(!confirm('Replace the current workflow draft with this template?'))return 'Draft unchanged.'
+    const value={goal:choice.goal,notes:choice.notes}
+    if(!draftWrite('workflow',value))return 'Could not replace this draft. Check draft status.'
+    applyConfig(value)
+    return 'Template loaded. Review it before starting a workflow.'
+  })
+  const remove=button('Delete template',async()=>{
+    const id=list.value
+    if(!confirm('Delete this saved template? Current edits will stay.'))return 'Template kept.'
+    await navigator.locks.request(storageKey,()=>{
+      localStorage.setItem(key,JSON.stringify(read().filter(t=>t.id!==id)))
+      render()
+    })
+    return 'Template deleted.'
+  })
+  panel.append(el('summary','Workflow templates'),el('p','Save a copy of your goal and all source lines in this browser.'),name,add,list,load,remove)
+  $('run').after(panel)
+  try{render()}catch{panel.hidden=true;draftNotice('Templates unavailable.')}
 }
 async function refresh(){
   const list=await api();

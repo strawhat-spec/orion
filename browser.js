@@ -65,7 +65,7 @@ async function api(route='state',data){
 }
 document.getElementById('eraseLocal').onclick=async()=>{
   if(confirm('Permanently clear this app’s saved data in this browser?')){
-    await navigator.locks.request(storageKey,()=>{localStorage.removeItem(storageKey);draftClear()})
+    await navigator.locks.request(storageKey,()=>{localStorage.removeItem(storageKey);localStorage.removeItem(storageKey+'.templates');draftClear()})
     location.assign('/')
   }
 }
