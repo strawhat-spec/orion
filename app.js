@@ -425,6 +425,12 @@ function executionTimeline(trace){
   reset.onclick=()=>{revision.value=stage.value='';draw()}
   draw()
 }
+function submission(key,submitted){
+  return {key,submitted,isCurrent:()=>{
+    const current=config()
+    return draftKey===key&&current.goal===submitted.goal&&current.notes===submitted.notes
+  }}
+}
 async function show({run,trace}){
   const {id,revision,status}=run;
   const ref={id,revision,instance:run.instance??null}
@@ -480,7 +486,7 @@ async function show({run,trace}){
     recoverConfig(draftKey,draftFallback)
     row.append(button('Retry with edited notes',async()=>{
       const submitted=config()
-      const next=await api('retry',{...ref,notes:submitted.notes},{key,submitted})
+      const next=await api('retry',{...ref,notes:submitted.notes},submission(key,submitted))
       // Let show() restore the independent workflow before autosave resumes.
       if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
       await show(next)
@@ -494,7 +500,7 @@ async function show({run,trace}){
 }
 bind('run',async()=>{
   const submitted=config(),key=draftKey
-  const result=await api('runs',submitted,{key,submitted})
+  const result=await api('runs',submitted,submission(key,submitted))
   if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
   await show(result)
 });

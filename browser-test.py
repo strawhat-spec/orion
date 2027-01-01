@@ -136,6 +136,37 @@ with sync_playwright() as pw:
  fresh.locator('#phase').filter(has_text='Pending').wait_for()
  assert fresh.evaluate("localStorage.getItem(draftPrefix+'retry-1-1')===null")
  ctx.close()
+ # Never commit a superseded editor snapshot queued behind a concurrent workspace operation.
+ queue=b.new_page()
+ queue.goto(url)
+ queue.fill('#goal','schedule')
+ queue.fill('#notes','old schedule')
+ def queue_edit(button,notes):
+  queue.evaluate('''()=>new Promise(ready=>{
+    navigator.locks.request(storageKey,()=>new Promise(release=>{window.unlock=release;ready()}))
+  })''')
+  button.click()
+  assert queue.evaluate("async()=> (await navigator.locks.query()).pending.some(lock=>lock.name===storageKey)")
+  queue.fill('#notes',notes)
+  queue.evaluate('unlock()')
+  expect(button).to_be_enabled()
+ queue_edit(queue.locator('#run'),'updated schedule')
+ assert queue.evaluate("localStorage.getItem(storageKey)===null")
+ assert 'changed' in queue.inner_text('#status')
+ queue.reload()
+ assert queue.input_value('#notes')=='updated schedule'
+ queue.click('#run')
+ queue.get_by_role('button',name='Rejected',exact=True).click()
+ retry=queue.get_by_role('button',name='Retry with edited notes')
+ queue_edit(retry,'new schedule after interruption')
+ assert queue.evaluate("JSON.parse(localStorage.getItem(storageKey)).runs[0].revision") == 1
+ queue.reload()
+ queue.locator('#runs button').filter(has_text='Rejected').click()
+ expect(queue.locator('#notes')).to_have_value('new schedule after interruption')
+ queue.get_by_role('button',name='Retry with edited notes').click()
+ queue.locator('#phase').filter(has_text='Pending').wait_for()
+ assert queue.evaluate("JSON.parse(localStorage.getItem(storageKey)).runs[0].revision") == 2
+ queue.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
