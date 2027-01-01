@@ -432,6 +432,7 @@ async function show({run,trace}){
   }
   $('results').replaceChildren();
   const row=card('results','#'+id+' · '+status+' · revision '+revision,run.draft||run.goal);
+  if(run.evidenceChanged)row.append(el('p','Saved draft differs from current evidence. Review the source notes before reuse.'))
   if(recovering&&run.parent){
     const parent=run.parent
     row.append(button('Source run #'+parent.id+' · revision '+parent.revision,

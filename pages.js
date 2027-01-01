@@ -105,6 +105,7 @@ async function start(){
         inspect.replaceWith(close)
         close.focus()
         a.append(el('h3','Draft'),el('p',run.draft||'No draft'),el('h3','Source notes'),el('p',run.notes));
+        if(run.evidenceChanged)a.append(el('p','Saved draft differs from current evidence. Review the source notes before reuse.'))
         if(Array.isArray(run.missingTerms)){
           const coverage=el('section')
           coverage.append(el('h3','Goal coverage'),el('p',run.missingTerms.length?

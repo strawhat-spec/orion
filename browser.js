@@ -83,6 +83,56 @@ document.getElementById('eraseLocal').onclick=async()=>{
 addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
+function rankEvidence(db,run){
+ // Match the local Python verifier's evidence threshold.
+ const stop=new Set(['the','and','for','what','are','about'])
+ const keywords=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[]).filter(word=>!stop.has(word)))
+ // Branch drafts include generated citation prefixes. Preserve the original
+ // notes for inspection, but never count those line numbers as evidence.
+ const inherited=new Set()
+ for(let ref=run.parent;ref;){
+   const parent=db.runs.find(r=>r.id===ref.id)
+   if(!parent||parent.revision!==ref.revision||parent.id>=run.id)break
+   for(const line of parent.draft.split('\n'))inherited.add(line)
+   ref=parent.parent
+ }
+ function evidence(text){
+   while(inherited.has(text)&&/^\[\d+\] /.test(text))text=text.slice(text.indexOf(' ')+1)
+   return text
+ }
+ const goal=keywords(run.goal)
+ const unique=new Set(),lines=[]
+ const source=run.notes.split('\n')
+ let matches=0
+ source.forEach((line,i)=>{
+   const text=line.trim()
+   const passage=evidence(text)
+   if(!passage||unique.has(passage))return
+   unique.add(passage)
+   let score=0
+   for(const word of keywords(passage))if(goal.has(word))score++
+   if(score){
+     matches++
+     const pos=lines.findIndex(x=>score>x.score)
+     if(pos>=0)lines.splice(pos,0,{text,score,index:i+1})
+     else if(lines.length<5)lines.push({text,score,index:i+1})
+     if(lines.length>5)lines.pop()
+   }
+ })
+ const chosen=lines
+ requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
+ const covered=new Set(chosen.flatMap(x=>[...keywords(evidence(x.text))].filter(w=>goal.has(w))))
+ run.missingTerms=[...goal].filter(w=>!covered.has(w))
+ run.ranking=chosen.map(({index,score})=>({line:index,score,terms:goal.size}))
+ run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')
+ return matches
+}
+function reviewEvidence(db,run){
+ const checked={...run}
+ rankEvidence(db,checked)
+ return {...run,ranking:checked.ranking,missingTerms:checked.missingTerms,
+   evidenceChanged:checked.draft!==run.draft}
+}
 function processRequest(db,route,data,parentRef){
  if(route==='state')return db.runs.map(({id,revision,goal,status})=>({id,revision,goal,status}))
  if(route==='branch'){
@@ -97,62 +147,26 @@ function processRequest(db,route,data,parentRef){
  const run=first?{id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
  requireInput(run,'Run no longer exists.')
  if(parentRef)run.parent=parentRef
+ if(route==='trace'&&run.parent)return {run:reviewEvidence(db,run),trace:run.trace}
  const log=(agent,message)=>run.trace.push({agent,message,created:localTime()})
  if(route!=='trace'&&!first)requireInput(run.revision===data.revision,'Revision changed. Reload the run.')
  if(first||route==='retry'){
    requireInput(first||(['Failed','Rejected'].includes(run.status)&&run.revision<5),'Retry unavailable. Start a new run.')
    requireInput(run.goal&&run.goal.length<=300&&data.notes.trim()&&data.notes.length<=64000,'Provide a goal (300 characters max) and notes (64000 max).')
    run.revision++;run.notes=data.notes
-   // Match the local Python verifier's evidence threshold.
-   const stop=new Set(['the','and','for','what','are','about'])
-   const keywords=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[]).filter(word=>!stop.has(word)))
-   // Branch drafts include generated citation prefixes. Preserve the original
-   // notes for inspection, but never count those line numbers as evidence.
-   const inherited=new Set()
-   for(let ref=run.parent;ref;){
-     const parent=db.runs.find(r=>r.id===ref.id)
-     if(!parent||parent.revision!==ref.revision||parent.id>=run.id)break
-     for(const line of parent.draft.split('\n'))inherited.add(line)
-     ref=parent.parent
-   }
-   function evidence(text){
-     while(inherited.has(text)&&/^\[\d+\] /.test(text))text=text.slice(text.indexOf(' ')+1)
-     return text
-   }
-   const goal=keywords(run.goal)
+   const matches=rankEvidence(db,run)
    log('Planner','Revision '+run.revision+' · '+run.goal)
-   const unique=new Set(),lines=[]
-   const source=run.notes.split('\n')
-   let matches=0
-   source.forEach((line,i)=>{
-     const text=line.trim()
-     const passage=evidence(text)
-     if(!passage||unique.has(passage))return
-     unique.add(passage)
-     let score=0
-     for(const word of keywords(passage))if(goal.has(word))score++
-     if(score){
-       matches++
-       const pos=lines.findIndex(x=>score>x.score)
-       if(pos>=0)lines.splice(pos,0,{text,score,index:i+1})
-       else if(lines.length<5)lines.push({text,score,index:i+1})
-       if(lines.length>5)lines.pop()
-     }
-   })
    log('Research',matches+' distinct matching lines')
-   const chosen=lines
-   log('Analysis','Selected '+chosen.length+' by word overlap')
-   requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
+   log('Analysis','Selected '+run.ranking.length+' by word overlap')
    log('Verifier','Checked references against the saved notes. Review factual accuracy separately.')
-   const covered=new Set(chosen.flatMap(x=>[...keywords(evidence(x.text))].filter(w=>goal.has(w))))
-   run.missingTerms=[...goal].filter(w=>!covered.has(w))
-   run.ranking=chosen.map(({index,score})=>({line:index,score,terms:goal.size}))
-   run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')
-   run.status=chosen.length?'Pending':'Failed'
+   run.status=run.ranking.length?'Pending':'Failed'
    log('Reporter',run.draft?'Ready for review':'No matches. Include terms from the goal.')
    if(first)db.runs.unshift(run)
  }else if(route==='decision'){
    requireInput(run.status==='Pending'&&['Approved','Rejected'].includes(data.decision),'Run is no longer pending.')
+   if(run.parent&&data.decision==='Approved'){
+     requireInput(!reviewEvidence(db,run).evidenceChanged,'Draft evidence changed. Reject and retry before approval.')
+   }
    run.status=data.decision;log('Human',run.status)
  }else if(route==='export'){
    requireInput(run.status==='Approved','Approve the current draft first.')
