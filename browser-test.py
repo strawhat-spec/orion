@@ -22,6 +22,22 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
  p=b.new_page()
  p.set_default_timeout(4500)
+ # Unrelated sources sharing only common words must never support a draft.
+ evidence=b.new_page()
+ evidence.goto(url)
+ result=evidence.evaluate('''async()=>{
+   const goal='What are the plans for launch?'
+   const {run}=await api('runs',{goal,notes:'The reports are for sales'})
+   if(run.status!=='Failed')return run.status
+   const retry=await api('retry',{id:run.id,revision:1,notes:'The reports are for sales\\nLaunch plans in June'})
+   const ref={id:run.id,revision:2}
+   await api('decision',{...ref,decision:'Approved'})
+   await api('export',ref)
+   const fresh=await api('trace',{id:run.id})
+   return [retry.run.draft,fresh.trace.at(-1).message]
+ }''')
+ assert result==['[2] Launch plans in June','Approved text exported.'],result
+ evidence.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)

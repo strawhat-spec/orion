@@ -62,7 +62,7 @@ async function api(route='state',data,draft){
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
     const result=await processRequest(db,route,data)
-    if(['state', 'trace', 'export'].includes(route))return result
+    if(['state', 'trace'].includes(route))return result
     const updated=JSON.stringify(db)
     if(updated!==raw){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
@@ -104,7 +104,9 @@ function processRequest(db,route,data){
    requireInput(first||(['Failed','Rejected'].includes(run.status)&&run.revision<5),'Retry unavailable. Start a new run.')
    requireInput(run.goal&&run.goal.length<=300&&data.notes.trim()&&data.notes.length<=64000,'Provide a goal (300 characters max) and notes (64000 max).')
    run.revision++;run.notes=data.notes
-   const keywords=s=>new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[])
+   // Match the local Python verifier's evidence threshold.
+   const stop=new Set(['the','and','for','what','are','about'])
+   const keywords=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[]).filter(word=>!stop.has(word)))
    const goal=keywords(run.goal)
    log('Planner','Revision '+run.revision+' · '+run.goal)
    const unique=new Set(),lines=[]
@@ -128,7 +130,7 @@ function processRequest(db,route,data){
    const chosen=lines
    log('Analysis','Selected '+chosen.length+' by word overlap')
    requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
-   log('Verifier','Checked references against the saved notes')
+   log('Verifier','Checked references against the saved notes. Review factual accuracy separately.')
    const covered=new Set(chosen.flatMap(x=>[...keywords(x.text)].filter(w=>goal.has(w))))
    run.missingTerms=[...goal].filter(w=>!covered.has(w))
    run.ranking=chosen.map(({index,score})=>({line:index,score,terms:goal.size}))
@@ -141,6 +143,7 @@ function processRequest(db,route,data){
    run.status=data.decision;log('Human',run.status)
  }else if(route==='export'){
    requireInput(run.status==='Approved','Approve the current draft first.')
+   log('Reporter','Approved text exported.')
    return {text:run.goal+'\nRevision '+run.revision+'\n'+run.draft+'\n\nSources\n'+run.notes}
  }
  return {run,trace:run.trace}

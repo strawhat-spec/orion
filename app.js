@@ -454,7 +454,7 @@ async function show({run,trace}){
   if(run.ranking?.length){
     const why=el('details')
     why.append(el('summary','Why these lines?'))
-    why.append(el('p','Ranked by distinct goal words found in each line. Ties keep source order.'))
+    why.append(el('p','Ranked by distinct goal words found in each line. Short words under three characters and common terms such as “the” are excluded. Ties keep source order.'))
     for(const item of run.ranking){
       why.append(el('p','Line '+item.line+' · '+item.score+' of '+item.terms+' goal words'))
     }
