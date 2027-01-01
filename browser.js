@@ -83,7 +83,7 @@ document.getElementById('eraseLocal').onclick=async()=>{
 addEventListener('storage',event=>{
   if(event.key===storageKey)document.getElementById('status').textContent='Data changed in another tab. Reload to see the latest version.'
 })
-function processRequest(db,route,data){
+function processRequest(db,route,data,parentRef){
  if(route==='state')return db.runs.map(({id,revision,goal,status})=>({id,revision,goal,status}))
  if(route==='branch'){
    const parent=db.runs.find(r=>r.id===data.id)
@@ -91,13 +91,12 @@ function processRequest(db,route,data){
      'Only the current approved revision can start a dependent run.')
    requireInput(typeof data.goal==='string'&&data.goal.trim(),'Enter a goal for the new run.')
    // Read the approved output under the same lock as the child insertion.
-   const result=processRequest(db,'runs',{goal:data.goal,notes:parent.draft})
-   result.run.parent={id:parent.id,revision:parent.revision}
-   return result
+   return processRequest(db,'runs',{goal:data.goal,notes:parent.draft},{id:parent.id,revision:parent.revision})
  }
  const first=route==='runs'
  const run=first?{id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
  requireInput(run,'Run no longer exists.')
+ if(parentRef)run.parent=parentRef
  const log=(agent,message)=>run.trace.push({agent,message,created:localTime()})
  if(route!=='trace'&&!first)requireInput(run.revision===data.revision,'Revision changed. Reload the run.')
  if(first||route==='retry'){
@@ -107,6 +106,19 @@ function processRequest(db,route,data){
    // Match the local Python verifier's evidence threshold.
    const stop=new Set(['the','and','for','what','are','about'])
    const keywords=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu)||[]).filter(word=>!stop.has(word)))
+   // Branch drafts include generated citation prefixes. Preserve the original
+   // notes for inspection, but never count those line numbers as evidence.
+   const inherited=new Set()
+   for(let ref=run.parent;ref;){
+     const parent=db.runs.find(r=>r.id===ref.id)
+     if(!parent||parent.revision!==ref.revision||parent.id>=run.id)break
+     for(const line of parent.draft.split('\n'))inherited.add(line)
+     ref=parent.parent
+   }
+   function evidence(text){
+     while(inherited.has(text)&&/^\[\d+\] /.test(text))text=text.slice(text.indexOf(' ')+1)
+     return text
+   }
    const goal=keywords(run.goal)
    log('Planner','Revision '+run.revision+' · '+run.goal)
    const unique=new Set(),lines=[]
@@ -114,10 +126,11 @@ function processRequest(db,route,data){
    let matches=0
    source.forEach((line,i)=>{
      const text=line.trim()
-     if(!text||unique.has(text))return
-     unique.add(text)
+     const passage=evidence(text)
+     if(!passage||unique.has(passage))return
+     unique.add(passage)
      let score=0
-     for(const word of keywords(text))if(goal.has(word))score++
+     for(const word of keywords(passage))if(goal.has(word))score++
      if(score){
        matches++
        const pos=lines.findIndex(x=>score>x.score)
@@ -131,7 +144,7 @@ function processRequest(db,route,data){
    log('Analysis','Selected '+chosen.length+' by word overlap')
    requireInput(chosen.every(x=>source[x.index-1].trim()===x.text),'Invalid line reference')
    log('Verifier','Checked references against the saved notes. Review factual accuracy separately.')
-   const covered=new Set(chosen.flatMap(x=>[...keywords(x.text)].filter(w=>goal.has(w))))
+   const covered=new Set(chosen.flatMap(x=>[...keywords(evidence(x.text))].filter(w=>goal.has(w))))
    run.missingTerms=[...goal].filter(w=>!covered.has(w))
    run.ranking=chosen.map(({index,score})=>({line:index,score,terms:goal.size}))
    run.draft=chosen.map(x=>'['+x.index+'] '+x.text).join('\n')

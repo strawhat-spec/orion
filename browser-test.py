@@ -37,6 +37,18 @@ with sync_playwright() as pw:
    return [retry.run.draft,fresh.trace.at(-1).message]
  }''')
  assert result==['[2] Launch plans in June','Approved text exported.'],result
+ # A generated citation number is not evidence in an approved dependent run.
+ citations=evidence.evaluate('''async()=>{
+   const {run}=await api('runs',{goal:'launch',notes:'\\n'.repeat(122)+'launch confirmed'})
+   const ref={id:run.id,revision:1}
+   await api('decision',{...ref,decision:'Approved'})
+   const child=(await api('branch',{...ref,goal:'budget 123'})).run
+   const actual=(await api('branch',{...ref,goal:'launch 123'})).run
+   const revised=(await api('retry',{id:child.id,revision:1,notes:'[123] launch confirmed'})).run
+   const genuine=(await api('retry',{id:child.id,revision:2,notes:'[123] real project code'})).run
+   return [child.status,actual.missingTerms,actual.ranking[0].score,actual.notes,revised.status,genuine.status]
+ }''')
+ assert citations==['Failed',['123'],1,'[123] launch confirmed','Failed','Pending'],citations
  evidence.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
