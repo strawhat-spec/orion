@@ -47,8 +47,10 @@ function draftClear(){
 }
 function requireInput(ok,message){if(!ok)throw Error(message)}
 function localTime(){return new Date().toISOString().slice(0,19).replace('T',' ')}
-async function api(route='state',data){
+async function api(route='state',data,draft){
   const execute=async()=>{
+    // Recheck after waiting for the workspace lock, before recording a run.
+    if(draft)requireInput(draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and reload before submitting.')
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
     const result=await processRequest(db,route,data)
@@ -58,6 +60,7 @@ async function api(route='state',data){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
       localStorage.setItem(storageKey,updated)
     }
+    if(draft)draftRemove(draft.key,draft.submitted)
     return result
   }
   requireInput(navigator.locks,'Please use a browser with Web Locks over HTTPS.')

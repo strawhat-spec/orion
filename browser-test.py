@@ -332,6 +332,11 @@ with sync_playwright() as pw:
  other.fill('#goal','older tab edit')
  other.locator('#draftStatus').filter(has_text='another tab').wait_for(timeout=4000)
  pending=other.input_value('#goal')
+ other.click('#run')
+ other.wait_for_selector('#run:enabled')
+ assert other.evaluate("!localStorage.getItem(storageKey)"),other.inner_text('#status')
+ assert 'another tab' in other.inner_text('#status')
+ assert other.input_value('#goal')==pending
  other.click('#discardDraft')
  assert other.input_value('#goal')==pending
  other.reload()

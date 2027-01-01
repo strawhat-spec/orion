@@ -240,7 +240,7 @@ function installDraftBackup(){
     finally{restore.disabled=file.disabled=false}
   }
   panel.append(el('summary','Draft backup and recovery'),
-    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate. Oversized drafts can be shortened after recovery.'),
+    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate. Oversized drafts can be shortened after recovery. If another tab changes your draft, copy your edits and reload before submitting.'),
     download,file,restore,notice)
   $('draftStatus').before(panel)
 }
@@ -420,8 +420,7 @@ async function show({run,trace}){
     recoverConfig(draftKey,draftFallback)
     row.append(button('Retry with edited notes',async()=>{
       const submitted=config(),key='retry-'+id+'-'+revision
-      const next=await api('retry',{id,revision,notes:submitted.notes})
-      if(recovering)draftRemove(key,submitted)
+      const next=await api('retry',{id,revision,notes:submitted.notes},{key,submitted})
       // Let show() restore the independent workflow before autosave resumes.
       if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
       await show(next)
@@ -435,8 +434,7 @@ async function show({run,trace}){
 }
 bind('run',async()=>{
   const submitted=config(),key=draftKey
-  const result=await api('runs',submitted)
-  if(recovering)draftRemove(key,submitted)
+  const result=await api('runs',submitted,{key,submitted})
   if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
   await show(result)
 });
