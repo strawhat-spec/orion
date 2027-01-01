@@ -170,6 +170,26 @@ with sync_playwright() as pw:
    p.wait_for_function("document.querySelector('#count').textContent.length>0")
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
  assert not errors,errors
+
+ # A recoverable draft may exceed the submission limit while the user is editing.
+ oversized=b.new_page()
+ oversized.set_default_timeout(6000)
+ oversized.goto(url)
+ oversized.fill('#goal','G'*301)
+ oversized.fill('#notes','N'*64001)
+ oversized.reload()
+ assert len(oversized.input_value('#notes'))==64001, 'Oversized draft lost on reload'
+ assert len(oversized.input_value('#goal'))==301
+ assert 'Shorten' in oversized.inner_text('#draftStatus')
+ oversized.click('#run')
+ oversized.locator('#status').filter(has_text='300 characters').wait_for()
+ assert oversized.locator('#runs button').count()==0
+ oversized.fill('#goal','Review')
+ oversized.fill('#notes','Review schedule')
+ oversized.reload()
+ assert 'Shorten' not in oversized.inner_text('#draftStatus')
+ assert oversized.input_value('#notes')=='Review schedule'
+ oversized.close()
  # Recover a new run, then revision-bound edits on a rejected run.
  r=b.new_page()
  r.goto(url)
