@@ -427,6 +427,7 @@ function executionTimeline(trace){
 }
 async function show({run,trace}){
   const {id,revision,status}=run;
+  const ref={id,revision,instance:run.instance??null}
   if(!['Rejected','Failed'].includes(status)&&draftKey!=='workflow'){
     draftKey='workflow';draftFallback=defaultConfig;recoverConfig(draftKey,defaultConfig)
   }
@@ -444,7 +445,7 @@ async function show({run,trace}){
     goal.value=run.goal
     goal.setAttribute('aria-label','Dependent run goal')
     const start=button('Start dependent run',async()=>{
-      const child=await api('branch',{id,revision,goal:goal.value})
+      const child=await api('branch',{...ref,goal:goal.value})
       await show(child)
       return 'Created run #'+child.run.id+' from approved run #'+id+'.'
     })
@@ -465,10 +466,10 @@ async function show({run,trace}){
     row.append(why)
   }
   if(status==='Pending') for(const decision of ['Approved','Rejected']){
-    row.append(button(decision,async()=>show(await api('decision',{id,revision,decision}))));
+    row.append(button(decision,async()=>show(await api('decision',{...ref,decision}))));
   }
   if(status==='Approved') row.append(button('Export report',async()=>{
-    const data=await api('export',{id,revision});
+    const data=await api('export',ref);
     save('run-'+id+'.txt',data.text);
     await show(await api('trace',{id}));
   }));
@@ -478,7 +479,7 @@ async function show({run,trace}){
     recoverConfig(draftKey,draftFallback)
     row.append(button('Retry with edited notes',async()=>{
       const submitted=config(),key='retry-'+id+'-'+revision
-      const next=await api('retry',{id,revision,notes:submitted.notes},{key,submitted})
+      const next=await api('retry',{...ref,notes:submitted.notes},{key,submitted})
       // Let show() restore the independent workflow before autosave resumes.
       if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
       await show(next)

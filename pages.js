@@ -252,7 +252,7 @@ async function start(){
         showTrace()
         log.append(revisionSelect,flow,filter,query,count,events,download)
         a.append(log);
-        const ref={id:r.id,revision:run.revision};
+        const ref={id:r.id,revision:run.revision,instance:run.instance??null};
         if(run.status==='Pending')for(const decision of ['Approved','Rejected']){
           a.append(button(decision==='Approved'?'Approve':'Reject',async()=>{
             await api('decision',{...ref,decision});location.reload();
