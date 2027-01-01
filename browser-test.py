@@ -341,6 +341,19 @@ with sync_playwright() as pw:
  assert other.input_value('#goal')==pending
  # A disconnected stale editor must be able to recover without navigating away.
  shared.set_offline(True)
+ # Inspect both versions offline without authorizing stale writes.
+ assert other.get_by_text('Compare saved draft',exact=True).is_visible()
+ other.click('#draftCompare summary')
+ other.locator('#draftCompare').filter(has_text='Goal differs').wait_for(timeout=3000)
+ assert other.input_value('#draftCompare textarea')=='first tab draft'
+ assert other.input_value('#goal')==pending
+ first.fill('#notes','new peer sources')
+ other.wait_for_selector('#draftCompare:not([open])')
+ other.click('#draftCompare summary')
+ other.locator('#draftCompare').filter(has_text='Sources differ').wait_for(timeout=3000)
+ assert other.locator('#draftCompare textarea').last.input_value()=='new peer sources'
+ other.fill('#notes','keep private edits')
+ assert first.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).notes")=='new peer sources'
  assert other.get_by_role('button',name='Load saved draft').is_visible()
  other.once('dialog',lambda d:d.dismiss())
  other.click('#loadSavedDraft')
