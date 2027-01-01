@@ -191,13 +191,19 @@ with sync_playwright() as pw:
  r.click('#draftBackup button:text("Restore workflow draft")')
  r.locator('#draftBackup').filter(has_text='Finish the retry').wait_for()
  r.reload()
+ r.fill('#goal','Independent draft')
+ r.fill('#notes','Unrelated private sources')
  r.locator('#runs button').filter(has_text='Rejected').click()
  r.locator('#draftStatus').filter(has_text='retry draft restored').wait_for()
  assert r.input_value('#notes')=='audit launch revised notes'
  r.get_by_role('button',name='Retry with edited notes').click()
  r.locator('#results').filter(has_text='revision 2').wait_for()
  assert r.evaluate("draftRead('retry-1-1')===null")
+ # Completing a retry must not leave the revision in the independent workflow editor.
+ assert r.input_value('#goal')=='Independent draft',r.input_value('#goal')
+ assert r.input_value('#notes')=='Unrelated private sources'
  r.fill('#goal','unsent')
+ assert r.evaluate("draftRead('workflow').notes")== 'Unrelated private sources'
  r.click('#draftBackup summary')
  def restore_backup(value):
   r.set_input_files('#draftBackup input',{'name':'draft.json','mimeType':'application/json','buffer':json.dumps(value).encode()})
