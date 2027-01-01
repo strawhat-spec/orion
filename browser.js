@@ -10,8 +10,28 @@ function draftNotice(message){
 }
 // Compare the exact saved value last loaded by this editor, separately per draft.
 const draftBaseline=new Map()
+const retryOwners=new Map()
+function bindRetryDraft(run){
+  const legacy='retry-'+run.id+'-'+run.revision
+  let key=run.instance?legacy+'-'+run.instance:legacy
+  // Keep older unfinished edits accessible under their original storage key.
+  try{
+    if(localStorage.getItem(draftPrefix+legacy)!==null)key=legacy
+  }catch{}
+  retryOwners.set(key,{id:run.id,revision:run.revision,instance:run.instance})
+  return key
+}
+function retryAvailable(key){
+  const owner=retryOwners.get(key)
+  if(!owner)return true
+  const run=JSON.parse(localStorage.getItem(storageKey))?.runs.find(r=>r.id===owner.id)
+  if(run&&run.instance===owner.instance&&run.revision===owner.revision&&['Rejected','Failed'].includes(run.status))return true
+  draftNotice('Retry no longer available. Your edits were not saved. Copy them before reloading.')
+  return false
+}
 function draftRead(key,validate,preview=false){
   try{
+    if(!retryAvailable(key))return undefined
     const raw=localStorage.getItem(draftPrefix+key)
     const value=JSON.parse(raw)
     if(validate&&raw!==null&&!validate(value))throw Error('Invalid draft')
@@ -26,6 +46,7 @@ function draftCurrent(key){
 }
 function draftWrite(key,value,reviewed){
   try{
+    if(!retryAvailable(key))return false
     const raw=JSON.stringify(value)
     if(raw.length>1200000)throw Error('Draft too large')
     if(reviewed!==undefined){
@@ -42,6 +63,7 @@ function draftWrite(key,value,reviewed){
 }
 function draftRemove(key,expected){
   try{
+    if(expected===undefined&&!retryAvailable(key))return false
     if(!draftCurrent(key))return false
     const raw=draftBaseline.get(key)
     if(expected!==undefined&&raw!==null&&raw!==JSON.stringify(expected))return false
@@ -58,7 +80,7 @@ function localTime(){return new Date().toISOString().slice(0,19).replace('T',' '
 async function api(route='state',data,draft){
   const execute=async()=>{
     // Recheck after waiting for the workspace lock, before recording a run.
-    if(draft)requireInput(draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and load the saved draft before submitting.')
+    if(draft)requireInput(retryAvailable(draft.key)&&draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and load the saved draft before submitting.')
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
     const result=await processRequest(db,route,data)
