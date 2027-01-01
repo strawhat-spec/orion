@@ -148,7 +148,7 @@ function renderSources(){
     input.oninput=()=>{
       lines[i]=input.value
       notes.value=lines.join('\n')
-      if(recovering)draftWrite(draftKey,config())
+      if(recovering)saveConfig()
     }
     const move=j=>{
       const [value]=lines.splice(i,1)
@@ -174,17 +174,26 @@ function applyConfig(d){
   $('notes').value=d.notes
   renderSources()
 }
+function draftLimits(d){
+  return d.goal.length>300||d.notes.length>64000
+    ?' Shorten the goal to 300 characters and sources to 64,000 before running or exporting.':''
+}
+function saveConfig(){
+  const value=config()
+  if(draftWrite(draftKey,value)&&draftLimits(value))draftNotice('Draft saved.'+draftLimits(value))
+}
 function recoverConfig(key,fallback){
   const d=recovering?draftRead(key):null
-  const valid=d&&typeof d.goal==='string'&&d.goal.length<=300&&typeof d.notes==='string'&&d.notes.length<=64000
+  // Match the autosave budget, not the stricter run limits. Never silently replace a saved edit with defaults.
+  const valid=d&&typeof d.goal==='string'&&typeof d.notes==='string'&&JSON.stringify(d).length<=1200000
   applyConfig(valid?d:fallback)
-  if(recovering)draftNotice(valid?'Unsubmitted '+(key==='workflow'?'workflow':'retry')+' draft restored.':'Unsubmitted edits can be recovered on this browser.')
+  if(recovering)draftNotice(valid?'Unsubmitted '+(key==='workflow'?'workflow':'retry')+' draft restored.'+draftLimits(d):'Unsubmitted edits can be recovered on this browser.')
 }
 if(recovering){
   recoverConfig(draftKey,defaultConfig)
   installTemplates()
   installDraftBackup()
-  for(const id of ['goal','notes'])$(id).addEventListener('input',()=>draftWrite(draftKey,config()))
+  for(const id of ['goal','notes'])$(id).addEventListener('input',saveConfig)
   $('discardDraft').onclick=()=>{if(!draftRemove(draftKey))return;recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
 }
 function installDraftBackup(){
@@ -231,7 +240,7 @@ function installDraftBackup(){
     finally{restore.disabled=file.disabled=false}
   }
   panel.append(el('summary','Draft backup and recovery'),
-    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate.'),
+    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate. Oversized drafts can be shortened after recovery.'),
     download,file,restore,notice)
   $('draftStatus').before(panel)
 }
