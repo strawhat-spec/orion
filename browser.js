@@ -133,10 +133,15 @@ function reviewEvidence(db,run){
  return {...run,ranking:checked.ranking,missingTerms:checked.missingTerms,
    evidenceChanged:checked.draft!==run.draft}
 }
+// Clearing a workspace resets numeric IDs. Keep stale controls bound to the reviewed run.
+function checkIdentity(run,data){
+ if(Object.hasOwn(data,'instance'))requireInput((run?.instance??null)===data.instance,'Run replaced in another tab. Reload before reviewing.')
+}
 function processRequest(db,route,data,parentRef){
  if(route==='state')return db.runs.map(({id,revision,goal,status})=>({id,revision,goal,status}))
  if(route==='branch'){
    const parent=db.runs.find(r=>r.id===data.id)
+   checkIdentity(parent,data)
    requireInput(parent&&parent.status==='Approved'&&parent.revision===data.revision,
      'Only the current approved revision can start a dependent run.')
    requireInput(typeof data.goal==='string'&&data.goal.trim(),'Enter a goal for the new run.')
@@ -144,8 +149,9 @@ function processRequest(db,route,data,parentRef){
    return processRequest(db,'runs',{goal:data.goal,notes:parent.draft},{id:parent.id,revision:parent.revision})
  }
  const first=route==='runs'
- const run=first?{id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
+ const run=first?{instance:crypto.randomUUID(),id:db.runs.length+1,goal:data.goal.trim(),revision:0,trace:[]}:db.runs.find(x=>x.id===data.id)
  requireInput(run,'Run no longer exists.')
+ if(!first)checkIdentity(run,data)
  if(parentRef)run.parent=parentRef
  if(route==='trace'&&run.parent)return {run:reviewEvidence(db,run),trace:run.trace}
  const log=(agent,message)=>run.trace.push({agent,message,created:localTime()})

@@ -68,6 +68,33 @@ with sync_playwright() as pw:
  }''')
  assert historical==[['budget','123'],True,True],historical
  evidence.close()
+ # A tab reviewing #1 must not approve a replacement #1 after another tab clears storage.
+ review=b.new_context()
+ owner=review.new_page()
+ owner.goto(url)
+ owner.click('#run')
+ owner.wait_for_selector('#results button:text("Approved")')
+ stale=review.new_page()
+ stale.goto(url+'/approvals')
+ stale.click('button:text("Inspect run")')
+ stale.wait_for_selector('button:text("Approve")')
+ owner.evaluate('''async()=>{
+   localStorage.removeItem(storageKey)
+   await api('runs',{goal:'replace',notes:'replace the project'})
+ }''')
+ stale.click('button:text("Approve")')
+ stale.locator('#status').filter(has_text='replaced').wait_for(timeout=4000)
+ assert owner.evaluate("JSON.parse(localStorage.getItem(storageKey)).runs[0].status")=='Pending'
+ owner.click('#results button:text("Rejected")')
+ owner.locator('#status').filter(has_text='replaced').wait_for(timeout=4000)
+ # Opposing decisions queued together must yield exactly one human event.
+ assert owner.evaluate('''async()=>{
+   const answers=await Promise.allSettled(['Approved','Rejected'].map(decision=>api('decision',{id:1,revision:1,decision})))
+   const {run,trace}=await api('trace',{id:1})
+   const human=trace.filter(e=>e.agent==='Human')
+   return answers.filter(a=>a.status==='fulfilled').length===1&&human.length===1&&run.status===human[0].message
+ }''')
+ review.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
