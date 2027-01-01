@@ -91,6 +91,7 @@ async function api(route='state',data,draft){
     if(updated!==raw){
       requireInput(updated.length<1800000,'Local storage limit reached. Export your work before clearing it.')
       localStorage.setItem(storageKey,updated)
+      dispatchEvent(new Event('workspace-saved'))
     }
     if(draft)draftRemove(draft.key,draft.submitted)
     return result
@@ -205,3 +206,132 @@ function processRequest(db,route,data,parentRef){
  }
  return {run,trace:run.trace}
 }
+
+// Search saved passages on demand. Keep the normal history filter independent.
+function installSemanticSearch(){
+ const quick=document.getElementById('quickSearch')
+ if(!quick)return
+ const node=(tag,text='')=>{
+   const el=document.createElement(tag)
+   el.textContent=text
+   return el
+ }
+ const panel=node('details'),field=node('input'),label=node('label','Find source lines in saved runs')
+ panel.id='semanticSearch'
+ field.type='search'
+ field.maxLength=400
+ field.autocomplete='off'
+ field.placeholder='e.g. travel arrangements'
+ label.append(field)
+ const start=node('button','Search by meaning'),stop=node('button','Cancel search')
+ start.type=stop.type='button'
+ stop.className='minor'
+ stop.hidden=true
+ const status=node('p'),results=node('ol')
+ status.setAttribute('role','status')
+ results.setAttribute('aria-label','Closest saved passages')
+ panel.append(node('summary','Search by meaning'),node('p','Compare up to 100 passages from recent runs. This search does not change drafts or approvals. First use downloads about 34 MB. Your search and saved data stay on this device.'),label,start,stop,status,results)
+ quick.before(panel)
+ function* passages(item){
+   if(typeof item.notes!=='string')return
+   const lines=item.notes.split('\n')
+   for(let line=0;line<lines.length;line++){
+     const note=lines[line].trim()
+     for(let i=0;i<note.length;i+=400){
+       const text=note.slice(i,i+400).trim()
+       if(text)yield {id:item.id,title:'Run #'+item.id+' · Revision '+item.revision+' · Line '+(line+1),text}
+     }
+   }
+ }
+ function collect(db){
+   const rows=[]
+   // Give recent entries a first pass before taking more text from a long entry.
+   let sources=(db.runs||[]).slice(0,100).map(passages)
+   while(sources.length&&rows.length<100){
+     const next=[]
+     for(const source of sources){
+       const step=source.next()
+       if(step.done)continue
+       rows.push(step.value)
+       if(rows.length===100)break
+       next.push(source)
+     }
+     sources=next
+   }
+   return rows
+ }
+ let active=null
+ function clear(message=''){
+   active?.abort()
+   active=null
+   results.replaceChildren()
+   status.textContent=message
+   start.disabled=false
+   stop.hidden=true
+ }
+ function changed(){
+   if(active||results.childElementCount)clear('History changed. Search again for current results.')
+ }
+ addEventListener('storage',event=>{
+   if(event.key===storageKey||event.key===null)changed()
+ })
+ addEventListener('workspace-saved',changed)
+ addEventListener('pagehide',()=>clear())
+ field.oninput=()=>clear()
+ field.onkeydown=event=>{
+   if(event.isComposing)return
+   if(event.key==='Enter'){event.preventDefault();start.click()}
+   if(event.key==='Escape'&&active){event.preventDefault();stop.click()}
+ }
+ stop.onclick=()=>{clear('Search cancelled.');field.focus()}
+ panel.ontoggle=()=>{if(!panel.open)clear()}
+ start.onclick=async()=>{
+   clear()
+   const query=field.value.trim()
+   if(!query){status.textContent='Enter a search phrase.';field.focus();return}
+   const task=new AbortController()
+   active=task
+   try{
+     const raw=localStorage.getItem(storageKey)
+     const rows=collect(JSON.parse(raw)||{})
+     if(!rows.length){status.textContent='No saved sources yet. Start a workflow with source notes first.';return}
+     start.disabled=true
+     stop.hidden=false
+     status.textContent='Loading local search and comparing passages…'
+     const {rank}=await import('/smart.mjs')
+     if(task.signal.aborted)return
+     const matches=await rank(query,rows.map(row=>row.text),task.signal)
+     if(task.signal.aborted)return
+     if(localStorage.getItem(storageKey)!==raw){changed();return}
+     for(const {index} of matches.slice(0,5)){
+       const {id,title,text}=rows[index]
+       const li=node('li'),show=node('button','Filter to run #'+id)
+       show.type='button'
+       show.className='minor'
+       show.onclick=async()=>{
+         try{
+           await refresh()
+           if(!li.isConnected)return
+           if(localStorage.getItem(storageKey)!==raw){changed();return}
+           document.getElementById('quickScope').value=''
+           quick.value='#'+id
+           quick.dispatchEvent(new Event('input'))
+           quick.focus()
+         }catch{clear('Cannot open this entry. Refresh the page.')}
+       }
+       li.append(node('strong',title),node('p',text),show)
+       results.append(li)
+     }
+     status.textContent='Compared '+rows.length+' passages. Closest results may be unrelated.'
+   }catch{
+     if(!task.signal.aborted)clear('Search unavailable. Check your connection and retry, or use the standard filter.')
+   }finally{
+     if(active===task){
+       active=null
+       start.disabled=false
+       stop.hidden=true
+     }
+   }
+ }
+}
+installSemanticSearch()
