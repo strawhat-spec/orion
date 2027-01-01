@@ -474,11 +474,12 @@ async function show({run,trace}){
     await show(await api('trace',{id}));
   }));
   if(['Rejected','Failed'].includes(status)){
-    draftKey='retry-'+id+'-'+revision
+    const key=recovering?bindRetryDraft(run):'retry-'+id+'-'+revision
+    draftKey=key
     draftFallback={goal:run.goal,notes:run.notes}
     recoverConfig(draftKey,draftFallback)
     row.append(button('Retry with edited notes',async()=>{
-      const submitted=config(),key='retry-'+id+'-'+revision
+      const submitted=config()
       const next=await api('retry',{...ref,notes:submitted.notes},{key,submitted})
       // Let show() restore the independent workflow before autosave resumes.
       if(!recovering){draftKey='workflow';draftFallback=defaultConfig}

@@ -1,5 +1,5 @@
 """Run python browser-test.py after node browser-build.mjs with Playwright Chromium."""
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 import threading,http.server,os
 from pathlib import Path
 name='orion'
@@ -95,6 +95,47 @@ with sync_playwright() as pw:
    return answers.filter(a=>a.status==='fulfilled').length===1&&human.length===1&&run.status===human[0].message
  }''')
  review.close()
+ # An interrupted retry editor cannot repopulate a cleared workspace.
+ ctx=b.new_context()
+ stale=ctx.new_page()
+ stale.goto(url)
+ stale.fill('#goal','original')
+ stale.fill('#notes','no match')
+ stale.click('#run')
+ stale.locator('#phase').filter(has_text='Failed').wait_for()
+ fresh=ctx.new_page()
+ fresh.goto(url)
+ fresh.evaluate("localStorage.clear()")
+ fresh.fill('#goal','replacement')
+ fresh.fill('#notes','nothing relevant')
+ fresh.click('#run')
+ fresh.locator('#phase').filter(has_text='Failed').wait_for()
+ stale.fill('#notes','private retry for original')
+ fresh.reload()
+ fresh.locator('#runs button').filter(has_text='Failed').click()
+ fresh.locator('#phase').filter(has_text='Failed').wait_for()
+ assert fresh.input_value('#notes')=='nothing relevant',fresh.input_value('#notes')
+ assert stale.input_value('#notes')=='private retry for original'
+ assert 'not saved' in stale.inner_text('#draftStatus')
+ fresh.fill('#notes','replacement after restart')
+ fresh.reload()
+ fresh.locator('#runs button').filter(has_text='Failed').click()
+ fresh.locator('#phase').filter(has_text='Failed').wait_for()
+ assert fresh.input_value('#notes')=='replacement after restart'
+ # Existing drafts from earlier builds must survive the key format change.
+ fresh.evaluate('''()=>{
+   const legacy=draftPrefix+'retry-1-1'
+   localStorage.setItem(legacy,localStorage.getItem(draftPrefix+draftKey))
+   localStorage.removeItem(draftPrefix+draftKey)
+ }''')
+ fresh.reload()
+ fresh.locator('#runs button').filter(has_text='Failed').click()
+ fresh.locator('#phase').filter(has_text='Failed').wait_for()
+ assert fresh.input_value('#notes')=='replacement after restart'
+ fresh.get_by_role('button',name='Retry with edited notes').click()
+ fresh.locator('#phase').filter(has_text='Pending').wait_for()
+ assert fresh.evaluate("localStorage.getItem(draftPrefix+'retry-1-1')===null")
+ ctx.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(url)
@@ -240,7 +281,7 @@ with sync_playwright() as pw:
   p.set_viewport_size({'width':width,'height':820})
   for path in ['']+routes.split():
    p.goto(url+'/'+path)
-   p.wait_for_function("document.querySelector('#count').textContent.length>0")
+   expect(p.locator('#count')).not_to_have_text('')
    assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),(path,width)
  assert not errors,errors
 
@@ -275,6 +316,8 @@ with sync_playwright() as pw:
  assert r.evaluate("draftRead('workflow')===null")
  r.get_by_role('button',name='Rejected',exact=True).click()
  r.locator('#phase').filter(has_text='Rejected').wait_for()
+ retry_key=r.evaluate("draftKey")
+ assert retry_key.startswith('retry-1-1-')
  r.fill('#notes','audit launch revised notes')
  r.click('#draftBackup summary')
  with r.expect_download() as backup: r.click('#draftBackup button:text("Download draft JSON")')
@@ -291,7 +334,7 @@ with sync_playwright() as pw:
  assert r.input_value('#notes')=='audit launch revised notes'
  r.get_by_role('button',name='Retry with edited notes').click()
  r.locator('#results').filter(has_text='revision 2').wait_for()
- assert r.evaluate("draftRead('retry-1-1')===null")
+ assert r.evaluate('key=>localStorage.getItem(draftPrefix+key)===null',retry_key)
  # Completing a retry must not leave the revision in the independent workflow editor.
  assert r.input_value('#goal')=='Independent draft',r.input_value('#goal')
  assert r.input_value('#notes')=='Unrelated private sources'
