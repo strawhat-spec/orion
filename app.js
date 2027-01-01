@@ -231,7 +231,7 @@ function installDraftBackup(){
     finally{restore.disabled=file.disabled=false}
   }
   panel.append(el('summary','Draft backup and recovery'),
-    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Runs and decisions stay separate.'),
+    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate.'),
     download,file,restore,notice)
   $('draftStatus').before(panel)
 }
@@ -413,7 +413,8 @@ async function show({run,trace}){
       const submitted=config(),key='retry-'+id+'-'+revision
       const next=await api('retry',{id,revision,notes:submitted.notes})
       if(recovering)draftRemove(key,submitted)
-      draftKey='workflow';draftFallback=defaultConfig
+      // Let show() restore the independent workflow before autosave resumes.
+      if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
       await show(next)
     }));
   }
@@ -427,7 +428,7 @@ bind('run',async()=>{
   const submitted=config(),key=draftKey
   const result=await api('runs',submitted)
   if(recovering)draftRemove(key,submitted)
-  draftKey='workflow';draftFallback=defaultConfig
+  if(!recovering){draftKey='workflow';draftFallback=defaultConfig}
   await show(result)
 });
 
