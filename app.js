@@ -197,7 +197,7 @@ function installDraftComparison(){
       view.textContent=saved===null?'No saved draft for this editor.':'Saved draft unavailable.'
       return
     }
-    const current=config()
+    const current=config(),key=draftKey
     for(const [field,label] of [['goal','Goal differs'],['notes','Sources differ']]){
       if(saved[field]===current[field])continue
       const value=el('textarea')
@@ -205,7 +205,22 @@ function installDraftComparison(){
       value.rows=field==='goal'?2:6
       value.value=saved[field]
       value.setAttribute('aria-label','Saved '+field)
-      view.append(el('p',label+' · Saved version'),value)
+      const use=el('button',field==='goal'?'Use saved goal':'Use saved sources')
+      use.type='button'
+      use.className='minor'
+      use.onclick=()=>{
+        const choice=field==='goal'?'the saved goal and your current sources':'your current goal and the saved sources'
+        if(!confirm('Replace the shared draft with '+choice+'? This also replaces your editor contents.'))return
+        if(key!==draftKey||JSON.stringify(config())!==JSON.stringify(current)){
+          draftNotice('Editor changed. Compare again before combining edits.')
+          return
+        }
+        const merged={...current,[field]:saved[field]}
+        if(!draftWrite(key,merged,saved))return
+        applyConfig(merged)
+        draftNotice('Combined draft saved on this device.'+draftLimits(merged))
+      }
+      view.append(el('p',label+' · Saved version'),value,use)
     }
     if(!view.childElementCount)view.textContent='Saved draft matches this editor.'
   }
