@@ -5,15 +5,17 @@ const draftPrefix=storageKey+'.draft.'
 function draftNotice(message){
   const target=document.getElementById('draftStatus')||document.getElementById('status')
   if(target)target.textContent=message
+  const comparison=document.getElementById('draftCompare')
+  if(comparison)comparison.open=false
 }
 // Compare the exact saved value last loaded by this editor, separately per draft.
 const draftBaseline=new Map()
-function draftRead(key,validate){
+function draftRead(key,validate,preview=false){
   try{
     const raw=localStorage.getItem(draftPrefix+key)
     const value=JSON.parse(raw)
     if(validate&&raw!==null&&!validate(value))throw Error('Invalid draft')
-    draftBaseline.set(key,raw)
+    if(!preview)draftBaseline.set(key,raw)
     return value
   }catch{draftNotice('Saved draft unavailable.');return undefined}
 }

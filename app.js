@@ -182,9 +182,38 @@ function saveConfig(){
   const value=config()
   if(draftWrite(draftKey,value)&&draftLimits(value))draftNotice('Draft saved.'+draftLimits(value))
 }
+const validDraft=d=>d&&typeof d.goal==='string'&&typeof d.notes==='string'&&JSON.stringify(d).length<=1200000
+function installDraftComparison(){
+  const panel=el('details'),view=el('div')
+  panel.id='draftCompare'
+  panel.append(el('summary','Compare saved draft'),view)
+  $('draftStatus').before(panel)
+  panel.ontoggle=()=>{
+    view.replaceChildren()
+    if(!panel.open)return
+    // Reading for comparison must never grant permission to overwrite another editor.
+    const saved=draftRead(draftKey,validDraft,true)
+    if(!saved){
+      view.textContent=saved===null?'No saved draft for this editor.':'Saved draft unavailable.'
+      return
+    }
+    const current=config()
+    for(const [field,label] of [['goal','Goal differs'],['notes','Sources differ']]){
+      if(saved[field]===current[field])continue
+      const value=el('textarea')
+      value.readOnly=true
+      value.rows=field==='goal'?2:6
+      value.value=saved[field]
+      value.setAttribute('aria-label','Saved '+field)
+      view.append(el('p',label+' · Saved version'),value)
+    }
+    if(!view.childElementCount)view.textContent='Saved draft matches this editor.'
+  }
+  addEventListener('storage',event=>{
+    if(event.key===null||event.key===draftPrefix+draftKey)panel.open=false
+  })
+}
 function recoverConfig(key,fallback,keepOnError=false){
-  // Validate before moving the editor baseline, even when loading offline.
-  const validDraft=d=>d&&typeof d.goal==='string'&&typeof d.notes==='string'&&JSON.stringify(d).length<=1200000
   const d=recovering?draftRead(key,validDraft):null
   if(d===undefined&&keepOnError){draftNotice('Cannot load saved draft. Your edits are unchanged.');return}
   const valid=validDraft(d)
@@ -195,6 +224,7 @@ if(recovering){
   recoverConfig(draftKey,defaultConfig)
   installTemplates()
   installDraftBackup()
+  installDraftComparison()
   const load=el('button','Load saved draft')
   load.type='button'
   load.id='loadSavedDraft'
