@@ -49,6 +49,24 @@ with sync_playwright() as pw:
    return [child.status,actual.missingTerms,actual.ranking[0].score,actual.notes,revised.status,genuine.status]
  }''')
  assert citations==['Failed',['123'],1,'[123] launch confirmed','Failed','Pending'],citations
+ # Review pre-fix dependent drafts without rewriting saved history.
+ historical=evidence.evaluate('''async()=>{
+   const db=JSON.parse(localStorage.getItem(storageKey))
+   const run=db.runs.find(r=>r.goal==='launch 123')
+   run.goal='budget 123'
+   run.missingTerms=['budget']
+   run.ranking=[{line:1,score:1,terms:2}]
+   const raw=JSON.stringify(db)
+   localStorage.setItem(storageKey,raw)
+   const ref={id:run.id,revision:run.revision}
+   const view=(await api('trace',ref)).run
+   let blocked=false
+   try{await api('decision',{...ref,decision:'Approved'})}catch(e){blocked=e.message.includes('evidence')}
+   const intact=localStorage.getItem(storageKey)===raw
+   if(blocked)await api('decision',{...ref,decision:'Rejected'})
+   return [view.missingTerms,blocked,intact]
+ }''')
+ assert historical==[['budget','123'],True,True],historical
  evidence.close()
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
