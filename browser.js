@@ -8,17 +8,18 @@ function draftNotice(message){
 }
 // Compare the exact saved value last loaded by this editor, separately per draft.
 const draftBaseline=new Map()
-function draftRead(key){
+function draftRead(key,validate){
   try{
     const raw=localStorage.getItem(draftPrefix+key)
     const value=JSON.parse(raw)
+    if(validate&&raw!==null&&!validate(value))throw Error('Invalid draft')
     draftBaseline.set(key,raw)
     return value
-  }catch{draftNotice('Draft storage unavailable.');return null}
+  }catch{draftNotice('Saved draft unavailable.');return undefined}
 }
 function draftCurrent(key){
   if(draftBaseline.has(key)&&localStorage.getItem(draftPrefix+key)===draftBaseline.get(key))return true
-  draftNotice('Draft changed in another tab or storage is unavailable. Copy your edits before reloading. Your changes here were not saved.')
+  draftNotice('Draft changed in another tab or storage is unavailable. Copy your edits, then use Load saved draft. Your changes here were not saved.')
   return false
 }
 function draftWrite(key,value){
@@ -50,7 +51,7 @@ function localTime(){return new Date().toISOString().slice(0,19).replace('T',' '
 async function api(route='state',data,draft){
   const execute=async()=>{
     // Recheck after waiting for the workspace lock, before recording a run.
-    if(draft)requireInput(draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and reload before submitting.')
+    if(draft)requireInput(draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and load the saved draft before submitting.')
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
     const result=await processRequest(db,route,data)
