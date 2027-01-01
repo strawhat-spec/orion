@@ -80,6 +80,8 @@ function localTime(){return new Date().toISOString().slice(0,19).replace('T',' '
 async function api(route='state',data,draft){
   const execute=async()=>{
     // Recheck after waiting for the workspace lock, before recording a run.
+    // The editor may have changed while this submission waited for the workspace.
+    if(draft?.isCurrent)requireInput(draft.isCurrent(),'Editor changed while waiting. Review your edits and submit again.')
     if(draft)requireInput(retryAvailable(draft.key)&&draftCurrent(draft.key),'Draft changed in another tab. Copy your edits and load the saved draft before submitting.')
     const raw=localStorage.getItem(storageKey)
     const db=raw?JSON.parse(raw):{runs:[]}
