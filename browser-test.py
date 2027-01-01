@@ -354,13 +354,33 @@ with sync_playwright() as pw:
  assert other.locator('#draftCompare textarea').last.input_value()=='new peer sources'
  other.fill('#notes','keep private edits')
  assert first.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).notes")=='new peer sources'
+ # A reviewed per-field merge preserves the other local field.
+ other.click('#draftCompare summary')
+ merge=other.get_by_role('button',name='Use saved goal',exact=True)
+ merge.wait_for(timeout=3000)
+ other.once('dialog',lambda d:d.dismiss())
+ merge.click()
+ assert other.input_value('#goal')==pending
+ other.evaluate("localStorage.setItem(draftPrefix+draftKey,JSON.stringify({goal:'newer goal',notes:'peer'}))")
+ other.once('dialog',lambda d:d.accept())
+ merge.click()
+ assert other.input_value('#goal')==pending
+ assert other.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).goal")=='newer goal'
+ other.click('#draftCompare summary')
+ other.once('dialog',lambda d:d.accept())
+ merge.click()
+ assert other.input_value('#goal')=='newer goal'
+ assert other.input_value('#notes')=='keep private edits'
+ assert other.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).notes")=='keep private edits'
+ other.evaluate("localStorage.setItem(draftPrefix+draftKey,JSON.stringify({goal:'edited again',notes:'peer'}))")
+ pending=other.input_value('#goal')
  assert other.get_by_role('button',name='Load saved draft').is_visible()
  other.once('dialog',lambda d:d.dismiss())
  other.click('#loadSavedDraft')
  assert other.input_value('#goal')==pending
  other.once('dialog',lambda d:d.accept())
  other.click('#loadSavedDraft')
- assert other.input_value('#goal')==first.input_value('#goal')
+ assert other.input_value('#goal')=='edited again'
  other.fill('#goal','offline follow-up')
  assert other.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).goal")=='offline follow-up'
  shared.set_offline(False)

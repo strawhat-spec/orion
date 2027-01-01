@@ -24,11 +24,16 @@ function draftCurrent(key){
   draftNotice('Draft changed in another tab or storage is unavailable. Copy your edits, then use Load saved draft. Your changes here were not saved.')
   return false
 }
-function draftWrite(key,value){
+function draftWrite(key,value,reviewed){
   try{
     const raw=JSON.stringify(value)
     if(raw.length>1200000)throw Error('Draft too large')
-    if(!draftCurrent(key))return false
+    if(reviewed!==undefined){
+      if(localStorage.getItem(draftPrefix+key)!==JSON.stringify(reviewed)){
+        draftNotice('Saved draft changed. Compare again before combining edits.')
+        return false
+      }
+    }else if(!draftCurrent(key))return false
     localStorage.setItem(draftPrefix+key,raw)
     draftBaseline.set(key,raw)
     draftNotice('Unsubmitted draft saved on this device.')
