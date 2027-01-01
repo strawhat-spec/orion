@@ -339,8 +339,20 @@ with sync_playwright() as pw:
  assert other.input_value('#goal')==pending
  other.click('#discardDraft')
  assert other.input_value('#goal')==pending
- other.reload()
+ # A disconnected stale editor must be able to recover without navigating away.
+ shared.set_offline(True)
+ assert other.get_by_role('button',name='Load saved draft').is_visible()
+ other.once('dialog',lambda d:d.dismiss())
+ other.click('#loadSavedDraft')
+ assert other.input_value('#goal')==pending
+ other.once('dialog',lambda d:d.accept())
+ other.click('#loadSavedDraft')
  assert other.input_value('#goal')==first.input_value('#goal')
+ other.fill('#goal','offline follow-up')
+ assert other.evaluate("JSON.parse(localStorage.getItem(draftPrefix+draftKey)).goal")=='offline follow-up'
+ shared.set_offline(False)
+ other.reload()
+ assert other.input_value('#goal')=='offline follow-up'
  other.click('#discardDraft')
  assert other.evaluate("draftRead(draftKey)===null")
  other.close()

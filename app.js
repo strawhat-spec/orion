@@ -182,10 +182,12 @@ function saveConfig(){
   const value=config()
   if(draftWrite(draftKey,value)&&draftLimits(value))draftNotice('Draft saved.'+draftLimits(value))
 }
-function recoverConfig(key,fallback){
-  const d=recovering?draftRead(key):null
-  // Match the autosave budget, not the stricter run limits. Never silently replace a saved edit with defaults.
-  const valid=d&&typeof d.goal==='string'&&typeof d.notes==='string'&&JSON.stringify(d).length<=1200000
+function recoverConfig(key,fallback,keepOnError=false){
+  // Validate before moving the editor baseline, even when loading offline.
+  const validDraft=d=>d&&typeof d.goal==='string'&&typeof d.notes==='string'&&JSON.stringify(d).length<=1200000
+  const d=recovering?draftRead(key,validDraft):null
+  if(d===undefined&&keepOnError){draftNotice('Cannot load saved draft. Your edits are unchanged.');return}
+  const valid=validDraft(d)
   applyConfig(valid?d:fallback)
   if(recovering)draftNotice(valid?'Unsubmitted '+(key==='workflow'?'workflow':'retry')+' draft restored.'+draftLimits(d):'Unsubmitted edits can be recovered on this browser.')
 }
@@ -193,6 +195,16 @@ if(recovering){
   recoverConfig(draftKey,defaultConfig)
   installTemplates()
   installDraftBackup()
+  const load=el('button','Load saved draft')
+  load.type='button'
+  load.id='loadSavedDraft'
+  load.className='minor'
+  load.onclick=()=>{
+    if(confirm('Replace your edits with the latest saved draft on this device? If it was removed, the original values will be restored.')){
+      recoverConfig(draftKey,draftFallback,true)
+    }
+  }
+  $('discardDraft').before(load)
   for(const id of ['goal','notes'])$(id).addEventListener('input',saveConfig)
   $('discardDraft').onclick=()=>{if(!draftRemove(draftKey))return;recoverConfig(draftKey,draftFallback);draftNotice('Current draft discarded.')}
 }
@@ -240,7 +252,7 @@ function installDraftBackup(){
     finally{restore.disabled=file.disabled=false}
   }
   panel.append(el('summary','Draft backup and recovery'),
-    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate. Oversized drafts can be shortened after recovery. If another tab changes your draft, copy your edits and reload before submitting.'),
+    el('p','The file contains your goal and sources in plain text. Keep it private. Retry edits restore as a new workflow draft. Finishing a retry restores your separate workflow draft. Runs and decisions stay separate. Oversized drafts can be shortened after recovery. If another tab changes your draft, copy your edits and use Load saved draft, even offline.'),
     download,file,restore,notice)
   $('draftStatus').before(panel)
 }
