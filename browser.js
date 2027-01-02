@@ -303,6 +303,10 @@ function installSemanticSearch(){
      const matches=await rank(query,rows.map(row=>row.text),task.signal)
      if(task.signal.aborted)return
      if(localStorage.getItem(storageKey)!==raw){changed();return}
+     const focus=matches.slice(0,5).map(m=>rows[m.index])
+     const actions=focus.filter(r=>/\b(must|todo|due|urgent|needs? to|follow up|deadline|by tomorrow)\b/i.test(r.text))
+     const lead=actions[0]||focus[0]
+     const brief=(actions.length?'Action cue':'Key source')+' · '+lead.title+' — '+lead.text.slice(0,140)+(lead.text.length>140?'…':'')
      for(const {index} of matches.slice(0,5)){
        const {id,title,text}=rows[index]
        const li=node('li'),show=node('button','Filter to run #'+id)
@@ -322,7 +326,7 @@ function installSemanticSearch(){
        li.append(node('strong',title),node('p',text),show)
        results.append(li)
      }
-     status.textContent='Compared '+rows.length+' passages. Closest results may be unrelated.'
+     status.textContent='Compared '+rows.length+' passages. '+brief
    }catch{
      if(!task.signal.aborted)clear('Search unavailable. Check your connection and retry, or use the standard filter.')
    }finally{
