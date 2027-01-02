@@ -48,7 +48,7 @@ with sync_playwright() as pw:
 
     snapshot = page.evaluate("""()=>{
       const texts=['Salad dressing with olive oil and vinegar',
-        'The mechanic at the garage repairs cars, brakes and engines.',
+        'The mechanic at the garage repairs cars, brakes and engines. Follow up tomorrow.',
         'Piano music and orchestra rehearsals']
       const db={runs:texts.map((text,i)=>({id:i+1,notes:text,revision:1,status:'Pending',goal:'Goal '+i,trace:[]}))}
       const raw=JSON.stringify(db)
@@ -71,6 +71,8 @@ with sync_playwright() as pw:
     assert all(method=='GET' and path.startswith(url+'/') for method,path in requests)
     expect(panel.locator('li').first).to_contain_text('mechanic')
     expect(panel.locator('li').first).to_contain_text('Run #2 · Revision 1 · Line 1')
+    expect(feedback).to_contain_text('Action cue')
+    expect(feedback).to_contain_text('Run #2')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     panel.locator('li button').first.click()
     expect(page.locator('#quickSearch')).to_have_value('#2')
